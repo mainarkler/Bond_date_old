@@ -66,8 +66,8 @@ def test_market_statistics_and_turnover_routes_are_registered_once():
     from backend.routes import router
 
     route_pairs = [
-        ("/market-statistics", "GET"),
-        ("/turnover-export", "POST"),
+        ("/api/v1/market-statistics", "GET"),
+        ("/api/v1/turnover-export", "POST"),
     ]
     for path, method in route_pairs:
         matches = [
