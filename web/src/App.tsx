@@ -15,7 +15,7 @@ const icons: Record<string, typeof Activity> = {
   portfolio: Wallet, "variation-margin": Gauge, "sell-stress": ShieldAlert,
   "index-analytics": Activity, "moex-turnover": BarChart3, "turnover-export": FileSpreadsheet,
   "market-statistics": Landmark, "moex-news": Newspaper, "company-analysis": Sparkles,
-  "emission-documents": FileText, issuers: Landmark,
+  "emission-documents": FileText,
 };
 
 const fallbackModules: ModuleItem[] = [
@@ -32,7 +32,6 @@ const fallbackModules: ModuleItem[] = [
   ["moex-news","Новости MOEX","Аналитика","Новости по дате и ISIN."],
   ["company-analysis","AI-анализ компании","Аналитика","Новости и фундаментальные факторы."],
   ["emission-documents","Эмиссионные документы","Аналитика","OCR и анализ условий выпуска."],
-  ["issuers","Эмитенты облигаций","Данные","Аналитика эмитентов."],
 ].map(([id,name,group,description]) => ({id,name,group,description}));
 
 const navGroups = ["Обзор", "Инструменты", "Рынок", "Риск", "Аналитика", "Отчёты", "Данные"];
