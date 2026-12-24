@@ -73,7 +73,6 @@ const notReady: Record<string,string> = {
   portfolio:"Нужно перенести сбор рыночных данных, валютную переоценку, duration, отчёт и многостраничный Excel.",
   "turnover-export":"Нужно перенести пакетную выгрузку оборотов акций/облигаций, фильтры NDM и Excel/email-отчёты.",
   "market-statistics":"Нужно перенести историю дневного оборота и количества сделок, графики и выгрузки XLSX/CSV.",
-  issuers:"Нужно вынести текущие запросы к PostgreSQL view в отдельный сервис, сохранив существующую схему подключения.",
 };
 
 function downloadPdf(base64: string, filename: string, mime = "application/pdf") {
