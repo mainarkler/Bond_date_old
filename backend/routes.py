@@ -16,6 +16,7 @@ from services.vm_api_service import get_vm_quote
 from services.bond_analytics import fetch_isins, get_bond_schedule, isin_format_valid, isin_checksum_valid, parse_portfolio_entries, build_portfolio_report, dataframe_to_portfolio_excel_bytes, resolve_market_security_profile, load_market_history_values, calculate_turnover_liquidity_stats, load_turnover_components_via_iss, request_get, parse_number
 from services.bonds_market_change import build_bonds_market_change, fetch_traded_bonds
 from services.company_news_analysis import get_company_news_analysis
+from services.keyword_news_block import build_keyword_news_block_sync
 from services.fundamental_engine import analyze_company_fundamentals
 from services.signal_service import get_investment_signal
 from services.news_service import NewsServiceError, get_news, get_news_by_date, get_news_by_isin
@@ -30,6 +31,12 @@ router = APIRouter(prefix="/api/v1")
 
 class CompanyQuery(BaseModel):
     query: str = Field(min_length=1, max_length=120)
+
+
+class CompanyKeywordQuery(BaseModel):
+    keyword: str = Field(min_length=1, max_length=120)
+    depth_days: int = Field(default=30, ge=7, le=365)
+    summary_variants: int = Field(default=3, ge=3, le=5)
 
 
 class SellStressRequestModel(BaseModel):
@@ -329,6 +336,13 @@ def news_for_isin(isin: str, days: int = Query(default=7, ge=0, le=365)) -> dict
 async def company_analysis(request: CompanyQuery) -> dict[str, Any]:
     return await get_company_news_analysis(request.query)
 
+
+@router.post("/company-analysis/keyword")
+def company_keyword_analysis(request: CompanyKeywordQuery) -> dict[str, Any]:
+    try:
+        return jsonable_encoder(build_keyword_news_block_sync(request.keyword, request.depth_days, request.summary_variants))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Ошибка новостного AI-анализа: {exc}") from exc
 
 @router.post("/company-analysis/signal")
 async def company_signal(request: CompanyQuery) -> dict[str, Any]:
