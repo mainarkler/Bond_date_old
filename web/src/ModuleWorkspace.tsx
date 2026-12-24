@@ -99,6 +99,17 @@ function downloadPdf(base64: string, filename: string, mime = "application/pdf")
 }
 
 
+function MiniLineChart({data,valueKey,label}:{data:any[];valueKey:string;label:string}) {
+  const values = data.map(row=>Number(row[valueKey])).filter(value=>Number.isFinite(value));
+  if(values.length<2) return null;
+  const min = Math.min(...values), max = Math.max(...values), span = max-min || 1;
+  const points = values.map((value,index)=> {
+    const x = 28 + index/(values.length-1)*664;
+    const y = 194 - (value-min)/span*160;
+    return x+","+y;
+  }).join(" ");
+  return <div className="chart-card"><b>{label}</b><svg viewBox="0 0 720 230" role="img" aria-label={label}><line x1="28" y1="194" x2="692" y2="194" stroke="var(--line)" strokeWidth="1"/><polyline points={points} fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round"/></svg><div className="chart-foot"><span>Мин.: {min.toLocaleString("ru-RU")}</span><span>Макс.: {max.toLocaleString("ru-RU")}</span></div></div>;
+}
 function parseEmailList(value:string) {
   const values = value.split(/[;,\\s]+/).filter(Boolean);
   const unique = [...new Set(values)];
@@ -268,6 +279,9 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
   return <div className="content module-view">
     <div className="eyebrow">WORKSPACE / {moduleId.toUpperCase()}</div>
     <h1>{name}</h1><p className="module-description">{description}</p>
+    {moduleId==="market-statistics" && result?.items?.length>1 && <MiniLineChart data={result.items} valueKey="VALUE" label="Дневной оборот, ₽"/>}
+    {moduleId==="market-statistics" && result?.items?.length>1 && <MiniLineChart data={result.items} valueKey="NUMTRADES" label="Количество сделок"/>}
+    {moduleId==="moex-turnover" && result?.portfolio_daily?.length>1 && <MiniLineChart data={result.portfolio_daily} valueKey="Оборот, ₽" label="Совокупный оборот портфеля, ₽"/>}
     {canRun ? <form className="workspace-form" onSubmit={submit}>
       <div className="form-head"><div><b>Параметры запроса</b><span>Данные загружаются из действующих сервисов проекта.</span></div><span className="api-chip">LIVE API</span></div>
       {moduleId==="emission-documents" ? <label className="file-drop"><FileUp size={21}/><b>{file?.name ?? "Выберите PDF или DOCX"}</b><span>Максимальный размер — 30 МБ</span><input type="file" accept=".pdf,.docx,application/pdf" onChange={e=>setFile(e.target.files?.[0]??null)}/></label> :
