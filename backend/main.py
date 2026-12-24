@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from backend.routes import router as api_router
+
 app = FastAPI(
     title="Bond Date API",
     version="2.0.0",
@@ -26,6 +28,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
+app.include_router(api_router)
 
 MODULES = [
     {"id": "repo", "name": "РЕПО-претрейд", "group": "Инструменты", "description": "Проверка ISIN, ключевых дат и параметров бумаг для сделок РЕПО."},
