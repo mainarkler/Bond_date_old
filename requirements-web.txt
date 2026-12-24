@@ -1,0 +1,26 @@
+# Production dependencies for the React + FastAPI application.
+# Streamlit is deliberately excluded: it is not part of the migrated runtime.
+fastapi
+uvicorn
+pandas
+requests
+certifi>=2024.2.2
+openpyxl
+httpx
+matplotlib
+numpy
+yfinance
+scipy
+beautifulsoup4
+psycopg2-binary
+redis
+pypdf
+python-docx
+pymupdf
+pytesseract
+Pillow
+tiktoken
+reportlab
+huggingface_hub>=0.30.0
+psutil>=6.0.0
+python-multipart>=0.0.20
