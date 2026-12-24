@@ -214,22 +214,22 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
       } else if(moduleId==="company-analysis") {
         const body=JSON.stringify({query:values.query});
         const keywordBody=JSON.stringify({keyword:values.query,depth_days:Number(values.depth_days),summary_variants:Number(values.summary_variants)});
-        const sections = [
+        const sections: Array<[string, Promise<any>]> = [
           ["Общий анализ", request("/api/v1/company-analysis",{method:"POST",headers:{"Content-Type":"application/json"},body})],
           ["Новостной AI-анализ", request("/api/v1/company-analysis/keyword",{method:"POST",headers:{"Content-Type":"application/json"},body:keywordBody})],
           ["Инвестиционный сигнал", request("/api/v1/company-analysis/signal",{method:"POST",headers:{"Content-Type":"application/json"},body})],
           ["Фундаментальный анализ", request("/api/v1/company-analysis/fundamental",{method:"POST",headers:{"Content-Type":"application/json"},body})],
-        ] as const;
-        const settled = await Promise.allSettled(sections.map(([,promise])=>promise));
-        const values = settled.map(item=>item.status==="fulfilled"?item.value:null);
-        const partial_errors = settled.flatMap((item,index)=>item.status==="rejected"?[{
+        ];
+        const settled: PromiseSettledResult<any>[] = await Promise.allSettled(sections.map(([,promise])=>promise));
+        const sectionResults: any[] = settled.map((item: PromiseSettledResult<any>)=>item.status==="fulfilled"?item.value:null);
+        const partial_errors = settled.flatMap((item: PromiseSettledResult<any>,index: number)=>item.status==="rejected"?[{
           section: sections[index][0],
           error: item.reason instanceof Error ? item.reason.message : String(item.reason),
         }]:[]);
         if (partial_errors.length===sections.length) {
           throw new Error("Не удалось выполнить ни один блок анализа: "+partial_errors.map(item=>item.section+": "+item.error).join("; "));
         }
-        payload={analysis:values[0],keyword:values[1],signal:values[2],fundamental:values[3],partial_errors};
+        payload={analysis:sectionResults[0],keyword:sectionResults[1],signal:sectionResults[2],fundamental:sectionResults[3],partial_errors};
       } else if(moduleId==="sell-stress") {
         const entries=values.entries.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{const parts=line.split(/[|;,\t]+/).map(part=>part.trim()).filter(Boolean);return {identifier:parts[0],q_max:parts[1]?Number(parts[1]):Number(values.market_kind==="shares"?values.q_max_shares:values.q_max_bonds)};});
         payload=await request("/api/v1/sell-stress/batch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({market_kind:values.market_kind,entries,use_all_stocks:values.use_all_stocks==="yes",q_max:Number(values.market_kind==="shares"?values.q_max_shares:values.q_max_bonds),c_value:Number(values.c_value),date_from:values.date_from,date_to:values.date_to,q_mode:values.q_mode,q_points:Number(values.q_points)})});
