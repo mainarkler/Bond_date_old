@@ -16,7 +16,7 @@ const API = import.meta.env.VITE_API_BASE_URL ?? "";
 
 const fieldSets: Record<string, Field[]> = {
   "repo": [
-    {key:"isins",label:"ISIN (каждый с новой строки)",type:"textarea",placeholder:"RU000A...",required:true},
+    {key:"isins",label:"ISIN (каждый с новой строки; можно вместо файла)",type:"textarea",placeholder:"RU000A..."},
     {key:"overnight",label:"Overnight РЕПО",type:"select",defaultValue:"no"},
     {key:"extra_days",label:"Дополнительные дни РЕПО",type:"number",defaultValue:"2"},
     {key:"only_orange",label:"Показывать только бумаги с отсечкой в периоде",type:"select",defaultValue:"no"},
