@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: bond-date-old
+    runtime: docker
+    plan: free
+    healthCheckPath: /_stcore/health
+    autoDeploy: true
