@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from io import BytesIO
 
 import pandas as pd
+from openpyxl.styles import PatternFill
 
 from services.bond_analytics import (
     fetch_isins,
@@ -56,6 +57,15 @@ def build_repo_report(
     excel = BytesIO()
     with pd.ExcelWriter(excel, engine="openpyxl") as writer:
         display.to_excel(writer, index=False, sheet_name="Данные")
+        sheet = writer.sheets["Данные"]
+        orange_fill = PatternFill(fill_type="solid", fgColor="FFFFC000")
+        date_columns = {column: index + 1 for index, column in enumerate(display.columns) if column in KEY_DATES}
+        for row_number in range(2, sheet.max_row + 1):
+            for column_name, column_number in date_columns.items():
+                cell = sheet.cell(row=row_number, column=column_number)
+                parsed = pd.to_datetime(cell.value, errors="coerce")
+                if pd.notna(parsed) and parsed.date() <= threshold_date:
+                    cell.fill = orange_fill
     safe = display.astype(object).where(pd.notna(display), None) if not display.empty else display
     return {
         "items": safe.to_dict("records"),
