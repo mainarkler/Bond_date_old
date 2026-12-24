@@ -198,6 +198,86 @@ def market_statistics(identifier: str, market_kind: Literal['shares','bonds'], d
 
 @router.post("/turnover-export")
 def turnover_export(request: TurnoverExportRequest) -> dict[str, Any]:
+    if request.date_from > request.date_to:
+        raise HTTPException(status_code=422, detail="Дата начала периода позже даты окончания.")
+    frames, totals, stats, errors = [], [], [], []
+    for identifier in dict.fromkeys(v.strip().upper() for v in request.identifiers if v.strip()):
+        try:
+            profile = resolve_market_security_profile(identifier, request.market_kind)
+            daily, summary = load_turnover_components_via_iss(profile["secid"], request.market_kind, request.date_from.isoformat(), request.date_to.isoformat())
+            if daily.empty:
+                errors.append({"identifier": identifier, "error": "Нет данных за период"})
+                continue
+            daily = daily.copy()
+            daily.insert(1, "INPUT", identifier)
+            daily["ISIN"] = profile.get("isin", "")
+            daily["SHORTNAME"] = profile.get("shortname", "") or profile["secid"]
+            for col in ["REGULAR", "SPEQ", "NDM"]:
+                if col not in daily.columns:
+                    daily[col] = 0.0
+                daily[col] = pd.to_numeric(daily[col], errors="coerce").fillna(0.0)
+            daily["Оборот, ₽"] = daily[["REGULAR", "SPEQ", "NDM"]].sum(axis=1)
+            if request.include_liquidity_stats:
+                values = daily["Оборот, ₽"]
+                stats.append({
+                    "INPUT": identifier, "SECID": profile["secid"], "ISIN": profile.get("isin", ""),
+                    "Название": profile.get("shortname", ""), "Период с": request.date_from.isoformat(),
+                    "Период по": request.date_to.isoformat(), "Торговых дней": int(daily["TRADEDATE"].nunique()),
+                    "ADTV, ₽": float(values.mean()), "MDTV, ₽": float(values.median()),
+                })
+            if not request.include_ndm:
+                daily = daily.drop(columns=["SPEQ", "NDM"], errors="ignore")
+            frames.append(daily)
+            totals.append({"identifier": identifier, "secid": profile["secid"], **summary})
+        except Exception as exc:
+            errors.append({"identifier": identifier, "error": str(exc)})
+    combined = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    stats_df = pd.DataFrame(stats)
+    output = BytesIO()
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        combined.to_excel(writer, index=False, sheet_name="Обороты")
+        if request.include_liquidity_stats:
+            stats_df.to_excel(writer, index=False, sheet_name="ADTV_MDTV")
+        pd.DataFrame(totals).to_excel(writer, index=False, sheet_name="Итого")
+    safe_combined = combined.astype(object).where(pd.notna(combined), None)
+    return {
+        "items": jsonable_encoder(safe_combined.to_dict("records")),
+        "totals": jsonable_encoder(totals),
+        "statistics": jsonable_encoder(stats_df.astype(object).where(pd.notna(stats_df), None).to_dict("records")) if not stats_df.empty else [],
+        "count": len(combined),
+        "errors": errors,
+        "excel_base64": base64.b64encode(output.getvalue()).decode("ascii"),
+        "csv_base64": base64.b64encode(combined.to_csv(index=False).encode("utf-8-sig")).decode("ascii") if not combined.empty else "",
+        "statistics_csv_base64": base64.b64encode(stats_df.to_csv(index=False).encode("utf-8-sig")).decode("ascii") if not stats_df.empty else "",
+    }
+
+
+@router.get("/market-statistics")
+def market_statistics(identifier: str, market_kind: Literal['shares','bonds'], date_from: date, date_to: date) -> dict[str, Any]:
+    if date_from > date_to: raise HTTPException(status_code=422, detail="Дата начала периода позже даты окончания.")
+    try:
+        profile = resolve_market_security_profile(identifier, market_kind)
+        history = load_market_history_values(profile['secid'], market_kind, date_from.isoformat(), date_to.isoformat())
+        stats = calculate_turnover_liquidity_stats(history)
+        from io import BytesIO
+        output = BytesIO()
+        with pd.ExcelWriter(output, engine='openpyxl') as writer:
+            history.to_excel(writer, index=False, sheet_name='История')
+            stats.to_excel(writer, index=False, sheet_name='Статистика')
+        safe_history = history.astype(object).where(pd.notna(history), None)
+        return {
+            "profile": jsonable_encoder(profile),
+            "items": jsonable_encoder(safe_history.to_dict("records")),
+            "statistics": jsonable_encoder(stats.astype(object).where(pd.notna(stats), None).to_dict("records")),
+            "count": len(history),
+            "csv_base64": base64.b64encode(history.to_csv(index=False).encode("utf-8-sig")).decode("ascii"),
+            "excel_base64": base64.b64encode(output.getvalue()).decode("ascii"),
+        }
+    except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc: raise HTTPException(status_code=502, detail=f"Ошибка статистики MOEX: {exc}") from exc
+
+@router.post("/turnover-export")
+def turnover_export(request: TurnoverExportRequest) -> dict[str, Any]:
     if request.date_from > request.date_to: raise HTTPException(status_code=422, detail="Дата начала периода позже даты окончания.")
     frames, totals, errors = [], [], []
     for identifier in dict.fromkeys(v.strip().upper() for v in request.identifiers if v.strip()):
