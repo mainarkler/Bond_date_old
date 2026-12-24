@@ -7,7 +7,7 @@ from datetime import date, datetime
 from typing import Any, Literal
 
 import pandas as pd
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
@@ -24,6 +24,7 @@ from services.emission_documents import extract_document, analyze_document, buil
 from services.moex_turnover import MoexTurnoverClient
 from services.sell_stress_service import calculate_sell_stress, calculate_sell_stress_batch
 from services.index_analytics_service import fetch_index_weights
+from services.repo_service import build_repo_report, read_repo_upload
 from sell_stress_ui.data import fetch_historical_index_memberships_for_isins, fetch_index_membership_for_tickers
 
 router = APIRouter(prefix="/api/v1")
@@ -64,6 +65,9 @@ class SellStressBatchRequest(BaseModel):
 
 class IsinBatchRequest(BaseModel):
     isins: list[str] = Field(min_length=1, max_length=500)
+    overnight: bool = False
+    extra_days: int = Field(default=2, ge=2, le=366)
+    only_orange: bool = False
 
 
 class CalendarRequest(BaseModel):
@@ -105,20 +109,25 @@ class IndexAnalyticsRequest(BaseModel):
 
 @router.post("/repo/check")
 def repo_check(request: IsinBatchRequest) -> dict[str, Any]:
-    normalized = [value.strip().upper() for value in request.isins if value.strip()]
-    valid = [value for value in normalized if isin_format_valid(value) and isin_checksum_valid(value)]
-    invalid = [value for value in normalized if value not in valid]
-    rows = fetch_isins(valid, show_progress=False) if valid else []
-    frame = pd.DataFrame(rows)
-    output = BytesIO()
-    with pd.ExcelWriter(output, engine="openpyxl") as writer:
-        frame.to_excel(writer, index=False, sheet_name="REPO")
-    safe = frame.astype(object).where(pd.notna(frame), None) if not frame.empty else frame
-    return {
-        "items": jsonable_encoder(safe.to_dict("records")), "count": len(rows), "invalid_isins": invalid,
-        "excel_base64": base64.b64encode(output.getvalue()).decode("ascii"),
-        "csv_base64": base64.b64encode(frame.to_csv(index=False).encode("utf-8-sig")).decode("ascii"),
-    }
+    try:
+        return jsonable_encoder(build_repo_report(request.isins, overnight=request.overnight, extra_days=request.extra_days, only_orange=request.only_orange))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Ошибка REPO-претрейд: {exc}") from exc
+
+@router.post("/repo/upload")
+async def repo_upload(file: UploadFile = File(...), overnight: bool = Form(False), extra_days: int = Form(2), only_orange: bool = Form(False)) -> dict[str, Any]:
+    filename = file.filename or 'upload.csv'
+    data = await file.read()
+    if not data: raise HTTPException(status_code=400, detail='Загруженный файл пуст.')
+    if len(data) > 20 * 1024 * 1024: raise HTTPException(status_code=413, detail='Размер файла превышает 20 МБ.')
+    try:
+        isins = await run_in_threadpool(read_repo_upload, data, filename)
+        result = await run_in_threadpool(build_repo_report, isins, overnight=overnight, extra_days=extra_days, only_orange=only_orange)
+        return jsonable_encoder(result)
+    except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc: raise HTTPException(status_code=502, detail=f"Ошибка обработки REPO-файла: {exc}") from exc
 
 @router.post("/calendar")
 def payment_calendar(request: CalendarRequest) -> dict[str, Any]:
