@@ -36,7 +36,7 @@ Target: replace every Streamlit screen with a React + TypeScript web UI and a Fa
 - Added coupon calendar cash-flow matrix, multi-instrument MOEX turnover dashboard, optional ADTV/MDTV calculations, and additional CSV/XLSX exports.
 - Added the original keyword-based Russian news aggregation workflow with configurable depth and summary variants.
 - Restored the REPO upload / duration / cutoff workflow and the full VM report path, including gold VaR, XAUUSD news, charts and PDF/XLSX/CSV output.
-- Added a reusable email draft composer with EML attachments for generated reports.
+- Added a reusable email draft composer with EML attachments for generated reports.\n- Restored bounded TTL caching for MOEX/bond/portfolio data and index snapshots.\n- Added OpenAI-compatible remote document analysis so Render does not need the native local GGUF/llama.cpp runtime.
 - Added `requirements-web.txt`, which excludes Streamlit, and a production `Dockerfile.web` that builds React and serves it from FastAPI.
 - Updated the migration branch Render Blueprint to use the React + FastAPI container. The default `main` branch and its legacy deployment configuration remain unchanged.
 
