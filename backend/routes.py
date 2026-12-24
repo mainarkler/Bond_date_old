@@ -91,7 +91,16 @@ def repo_check(request: IsinBatchRequest) -> dict[str, Any]:
     valid = [value for value in normalized if isin_format_valid(value) and isin_checksum_valid(value)]
     invalid = [value for value in normalized if value not in valid]
     rows = fetch_isins(valid, show_progress=False) if valid else []
-    return {"items": jsonable_encoder(rows), "count": len(rows), "invalid_isins": invalid}
+    frame = pd.DataFrame(rows)
+    output = BytesIO()
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        frame.to_excel(writer, index=False, sheet_name="REPO")
+    safe = frame.astype(object).where(pd.notna(frame), None) if not frame.empty else frame
+    return {
+        "items": jsonable_encoder(safe.to_dict("records")), "count": len(rows), "invalid_isins": invalid,
+        "excel_base64": base64.b64encode(output.getvalue()).decode("ascii"),
+        "csv_base64": base64.b64encode(frame.to_csv(index=False).encode("utf-8-sig")).decode("ascii"),
+    }
 
 @router.post("/calendar")
 def payment_calendar(request: CalendarRequest) -> dict[str, Any]:
