@@ -25,6 +25,9 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
 from xml.sax.saxutils import escape
 from reportlab.platypus import Image as PdfImage, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from pathlib import Path
 
 from news.fetcher import fetch_tradingview_news
 from services.vm_api_service import get_vm_quote
@@ -186,6 +189,14 @@ def _build_pdf(report: dict, var_table: pd.DataFrame, news: list[dict], daily_pn
     output=BytesIO()
     doc=SimpleDocTemplate(output,pagesize=A4,rightMargin=14*mm,leftMargin=14*mm,topMargin=14*mm,bottomMargin=14*mm)
     styles=getSampleStyleSheet()
+    font_path = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
+    font_name = "Helvetica"
+    if font_path.exists():
+        if "BondDateDejaVu" not in pdfmetrics.getRegisteredFontNames():
+            pdfmetrics.registerFont(TTFont("BondDateDejaVu", str(font_path)))
+        font_name = "BondDateDejaVu"
+    for style in styles.byName.values():
+        style.fontName = font_name
     story=[Paragraph("Отчёт по вариационной марже (VM)",styles["Title"]),Spacer(1,6*mm)]
     fields=[
         ["Показатель","Значение"],
@@ -199,10 +210,10 @@ def _build_pdf(report: dict, var_table: pd.DataFrame, news: list[dict], daily_pn
         ["Сумма ограничения, ₽",f"{report['limit_sum']:,.2f}"],
     ]
     table=Table(fields,colWidths=[65*mm,105*mm])
-    table.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#223344")),("TEXTCOLOR",(0,0),(-1,0),colors.white),("GRID",(0,0),(-1,-1),0.3,colors.HexColor("#c8d0d8")),("PADDING",(0,0),(-1,-1),6)]))
+    table.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#223344")),("TEXTCOLOR",(0,0),(-1,0),colors.white),("GRID",(0,0),(-1,-1),0.3,colors.HexColor("#c8d0d8")),("PADDING",(0,0),(-1,-1),6),("FONTNAME",(0,0),(-1,-1),font_name)]))
     story.extend([table,Spacer(1,5*mm),Paragraph("Value at Risk (VaR)",styles["Heading2"])])
     if not var_table.empty:
-        story.append(Table([list(var_table.columns)]+var_table.values.tolist(),colWidths=[45*mm,45*mm]))
+        story.append(Table([list(var_table.columns)]+var_table.values.tolist(),colWidths=[45*mm,45*mm],style=TableStyle([("FONTNAME",(0,0),(-1,-1),font_name)])))
     else:
         story.append(Paragraph("Недостаточно дневной истории золота для расчёта VaR.",styles["BodyText"]))
     for label,png in [("Gold Daily Close (6M)",daily_png),("Gold Intraday (1D)",intraday_png)]:
