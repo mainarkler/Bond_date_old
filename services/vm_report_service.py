@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import re
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
@@ -140,7 +141,7 @@ def _news_items() -> tuple[list[dict], str | None]:
 
 def _translate_ru(value: str) -> str:
     try:
-        response = requests.get("https://translate.googleapis.com/translate_a/single", params={"client":"gtx","sl":"auto","tl":"ru","dt":"t","q":value}, timeout=8)
+        response = requests.get("https://translate.googleapis.com/translate_a/single", params={"client":"gtx","sl":"auto","tl":"ru","dt":"t","q":value}, timeout=4)
         response.raise_for_status()
         payload = response.json()
         translated = "".join(str(part[0]) for part in (payload[0] or []) if part and part[0]).strip()
@@ -154,21 +155,19 @@ def _important_news(items: list[dict], limit: int = 8) -> list[dict]:
     ranked = []
     for item in items:
         title = str(item.get("title","")).strip()
-        text = title.lower()
-        score = sum(weight for term,weight in terms.items() if term in text)
-        if score < 4:
-            continue
-        ranked.append({**item,"importance":score,"title_ru":_translate_ru(title)})
+        score = sum(weight for term,weight in terms.items() if term in title.lower())
+        if score >= 4: ranked.append({**item,"importance":score})
     ranked.sort(key=lambda row:(row["importance"],row.get("published_at","")),reverse=True)
     selected, seen = [], []
     for item in ranked:
         tokens=set(re.findall(r"[a-z0-9]{4,}",item["title"].lower()))
-        if any(len(tokens & prev)>=3 for prev in seen):
-            continue
+        if any(len(tokens & prev)>=3 for prev in seen): continue
         selected.append(item); seen.append(tokens)
         if len(selected)>=limit: break
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        translations = list(pool.map(_translate_ru, [item["title"] for item in selected]))
+    for item, translated in zip(selected, translations): item["title_ru"] = translated
     return selected
-
 
 def _chart_png(series: pd.Series, title: str, intraday: bool = False) -> bytes | None:
     if series.empty:
