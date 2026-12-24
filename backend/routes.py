@@ -70,13 +70,11 @@ class IndexHistoryRequest(BaseModel):
     index_codes: list[str] = Field(default_factory=lambda: ["IMOEX", "RTSI"], max_length=20)
 
 class IndexAnalyticsRequest(BaseModel):
-    index_codes: list[str] = Field(default_factory=lambda: ["IMOEX", "RTSI"], min_length=1, max_length=20)
+    # Supports one date, a date range, or an explicit list of dates.
+    index_codes: list[str] = Field(default_factory=lambda: ["IMOEX"], min_length=1, max_length=20)
     date_from: date
     date_to: date
     requested_dates: list[date] | None = Field(default=None, max_length=100)
-    isins: list[str] = Field(min_length=1, max_length=500)
-    as_of_date: date
-    index_codes: list[str] = Field(default_factory=lambda: ["IMOEX", "RTS"], max_length=20)
 
 
 @router.post("/repo/check")
@@ -252,56 +250,6 @@ def turnover_export(request: TurnoverExportRequest) -> dict[str, Any]:
     }
 
 
-@router.get("/market-statistics")
-def market_statistics(identifier: str, market_kind: Literal['shares','bonds'], date_from: date, date_to: date) -> dict[str, Any]:
-    if date_from > date_to: raise HTTPException(status_code=422, detail="Дата начала периода позже даты окончания.")
-    try:
-        profile = resolve_market_security_profile(identifier, market_kind)
-        history = load_market_history_values(profile['secid'], market_kind, date_from.isoformat(), date_to.isoformat())
-        stats = calculate_turnover_liquidity_stats(history)
-        from io import BytesIO
-        output = BytesIO()
-        with pd.ExcelWriter(output, engine='openpyxl') as writer:
-            history.to_excel(writer, index=False, sheet_name='История')
-            stats.to_excel(writer, index=False, sheet_name='Статистика')
-        safe_history = history.astype(object).where(pd.notna(history), None)
-        return {
-            "profile": jsonable_encoder(profile),
-            "items": jsonable_encoder(safe_history.to_dict("records")),
-            "statistics": jsonable_encoder(stats.astype(object).where(pd.notna(stats), None).to_dict("records")),
-            "count": len(history),
-            "csv_base64": base64.b64encode(history.to_csv(index=False).encode("utf-8-sig")).decode("ascii"),
-            "excel_base64": base64.b64encode(output.getvalue()).decode("ascii"),
-        }
-    except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except Exception as exc: raise HTTPException(status_code=502, detail=f"Ошибка статистики MOEX: {exc}") from exc
-
-@router.post("/turnover-export")
-def turnover_export(request: TurnoverExportRequest) -> dict[str, Any]:
-    if request.date_from > request.date_to: raise HTTPException(status_code=422, detail="Дата начала периода позже даты окончания.")
-    frames, totals, errors = [], [], []
-    for identifier in dict.fromkeys(v.strip().upper() for v in request.identifiers if v.strip()):
-        try:
-            profile = resolve_market_security_profile(identifier, request.market_kind)
-            daily, summary = load_turnover_components_via_iss(profile['secid'], request.market_kind, request.date_from.isoformat(), request.date_to.isoformat())
-            frames.append(daily)
-            totals.append({"identifier": identifier, "secid": profile["secid"], **summary})
-        except Exception as exc: errors.append({"identifier": identifier, "error": str(exc)})
-    combined = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
-    from io import BytesIO
-    output = BytesIO()
-    with pd.ExcelWriter(output, engine='openpyxl') as writer:
-        combined.to_excel(writer, index=False, sheet_name='Обороты')
-        pd.DataFrame(totals).to_excel(writer, index=False, sheet_name='Итого')
-    safe_combined = combined.astype(object).where(pd.notna(combined), None)
-    return {
-        "items": jsonable_encoder(safe_combined.to_dict("records")),
-        "totals": jsonable_encoder(totals),
-        "count": len(combined),
-        "errors": errors,
-        "excel_base64": base64.b64encode(output.getvalue()).decode("ascii"),
-    }
-
 @router.get("/vm")
 def vm_quote(
     trade_name: str = Query(min_length=1, max_length=80),
@@ -443,13 +391,49 @@ def index_analytics_matrix(request: IndexAnalyticsRequest) -> dict[str, Any]:
 @router.post("/index-membership/history")
 def index_membership_history(request: IndexHistoryRequest) -> dict[str, Any]:
     try:
+        requested = list(dict.fromkeys(value.strip().upper() for value in request.isins if value.strip()))
+        invalid = [value for value in requested if not isin_format_valid(value) or not isin_checksum_valid(value)]
+        valid = [value for value in requested if value not in invalid]
+        if not valid:
+            raise HTTPException(status_code=422, detail={"message": "Нет корректных ISIN.", "invalid_isins": invalid})
         frame = fetch_historical_index_memberships_for_isins(
-            request.isins, request.as_of_date.isoformat(), tuple(code.upper() for code in request.index_codes)
+            valid, request.as_of_date.isoformat(), tuple(code.upper() for code in request.index_codes)
         )
+        detail = frame.copy()
+        summary_columns = ["ISIN", "Ticker", "Index count", "Index codes", "Snapshot dates"]
+        if detail.empty:
+            summary = pd.DataFrame(columns=summary_columns)
+        else:
+            summary = detail.groupby(["ISIN", "Ticker"], as_index=False).agg(
+                **{
+                    "Index count": ("Index code", "nunique"),
+                    "Index codes": ("Index code", lambda values: ", ".join(sorted(set(values)))),
+                    "Snapshot dates": ("Snapshot date", lambda values: ", ".join(sorted({str(v) for v in values}))),
+                }
+            )
+        summary = pd.DataFrame({"ISIN": valid}).merge(summary, on="ISIN", how="left")
+        for column, default in [("Ticker", ""), ("Index count", 0), ("Index codes", ""), ("Snapshot dates", "")]:
+            if column not in summary.columns:
+                summary[column] = default
+            summary[column] = summary[column].fillna(default)
+        summary["Index count"] = summary["Index count"].astype(int)
+        summary = summary[summary_columns].sort_values(["Index count", "ISIN"], ascending=[False, True])
+        output = BytesIO()
+        with pd.ExcelWriter(output, engine="openpyxl") as writer:
+            detail.to_excel(writer, index=False, sheet_name="Состав индексов")
+            summary.to_excel(writer, index=False, sheet_name="Сводка по ISIN")
+        detail_safe = detail.astype(object).where(pd.notna(detail), None)
+        summary_safe = summary.astype(object).where(pd.notna(summary), None)
         return {
-            "items": jsonable_encoder(frame.astype(object).where(pd.notna(frame), None).to_dict("records")),
-            "count": len(frame),
+            "items": jsonable_encoder(detail_safe.to_dict("records")),
+            "summary": jsonable_encoder(summary_safe.to_dict("records")),
+            "count": len(detail), "requested_count": len(valid), "invalid_isins": invalid,
+            "failed_indices": frame.attrs.get("failed_indices", []),
+            "failed_isins": frame.attrs.get("failed_isins", []),
+            "excel_base64": base64.b64encode(output.getvalue()).decode("ascii"),
         }
+    except HTTPException:
+        raise
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
