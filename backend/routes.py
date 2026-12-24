@@ -282,6 +282,8 @@ def index_analytics_matrix(request: IndexAnalyticsRequest) -> dict[str, Any]:
         combined = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=["Date", "ISIN", "Tiker", "Weight", "Index"])
         safe = combined.astype(object).where(pd.notna(combined), None)
         matrix = combined.pivot_table(index=["ISIN", "Tiker"], columns=["Date", "Index"], values="Weight", aggfunc="last").reset_index() if not combined.empty else pd.DataFrame()
+        if not matrix.empty:
+            matrix.columns = ["ISIN" if column == "ISIN" else "Ticker" if column == "Tiker" else f"{column[0]} | {column[1]}" for column in matrix.columns]
         output = BytesIO()
         with pd.ExcelWriter(output, engine="openpyxl") as writer:
             combined.to_excel(writer, index=False, sheet_name="История состава")
