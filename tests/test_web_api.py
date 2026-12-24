@@ -63,13 +63,15 @@ def test_sell_stress_validation_rejects_invalid_date_range():
 
 
 def test_market_statistics_and_turnover_routes_are_registered_once():
+    from backend.routes import router
+
     route_pairs = [
-        ("/api/v1/market-statistics", "GET"),
-        ("/api/v1/turnover-export", "POST"),
+        ("/market-statistics", "GET"),
+        ("/turnover-export", "POST"),
     ]
     for path, method in route_pairs:
         matches = [
-            route for route in app.routes
+            route for route in router.routes
             if getattr(route, "path", None) == path and method in getattr(route, "methods", set())
         ]
         assert len(matches) == 1
