@@ -52,14 +52,15 @@ const fieldSets: Record<string, Field[]> = {
   ],
   "sell-stress": [
     {key:"market_kind",label:"Тип инструмента",type:"select",defaultValue:"shares"},
-    {key:"isin",label:"ISIN (для акций)",placeholder:"RU000A..."},
-    {key:"secid",label:"SECID MOEX",placeholder:"SBER",required:true},
-    {key:"q_max",label:"Максимальный Q (акции — % free-float; облигации — объём)",type:"number",defaultValue:"10",required:true},
+    {key:"entries",label:"ISIN / тикеры; необязательно указать Q после вертикальной черты",type:"textarea",placeholder:"RU0009029540 | 10\\nSBER | 5"},
+    {key:"use_all_stocks",label:"Рассчитать все акции из индексов MOEX",type:"select",defaultValue:"no"},
+    {key:"q_max_shares",label:"Максимальный Q для акций (% free-float)",type:"number",defaultValue:"10"},
+    {key:"q_max_bonds",label:"Максимальный Q для облигаций (объём)",type:"number",defaultValue:"300000000"},
     {key:"c_value",label:"Коэффициент C (0–1)",type:"number",defaultValue:"1",required:true},
     {key:"date_from",label:"Дата начала истории",type:"date",defaultValue:"2024-01-01",required:true},
     {key:"date_to",label:"Дата окончания",type:"date",defaultValue:today(),required:true},
     {key:"q_mode",label:"Распределение Q",type:"select",defaultValue:"log"},
-    {key:"q_points",label:"Количество точек графика",type:"number",defaultValue:"100",required:true},
+    {key:"q_points",label:"Количество точек графика",type:"number",defaultValue:"200",required:true},
   ],
   "moex-turnover": [
     {key:"identifiers",label:"SECID или ISIN (по одному на строку)",type:"textarea",placeholder:"SBER, GAZP",required:true},
@@ -151,7 +152,8 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
         ]);
         payload={analysis,keyword,signal,fundamental};
       } else if(moduleId==="sell-stress") {
-        payload=await request("/api/v1/sell-stress/calculate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...values,q_max:Number(values.q_max),c_value:Number(values.c_value),q_points:Number(values.q_points),isin:values.isin||""})});
+        const entries=values.entries.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean).map(line=>{const parts=line.split(/[|;,\\t]+/).map(part=>part.trim()).filter(Boolean);return {identifier:parts[0],q_max:parts[1]?Number(parts[1]):Number(values.market_kind==="shares"?values.q_max_shares:values.q_max_bonds)};});
+        payload=await request("/api/v1/sell-stress/batch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({market_kind:values.market_kind,entries,use_all_stocks:values.use_all_stocks==="yes",q_max:Number(values.market_kind==="shares"?values.q_max_shares:values.q_max_bonds),c_value:Number(values.c_value),date_from:values.date_from,date_to:values.date_to,q_mode:values.q_mode,q_points:Number(values.q_points)})});
       } else if(moduleId==="moex-turnover") {
         const identifiers=values.identifiers.split(/[\\s,;]+/).filter(Boolean);
         payload=await request("/api/v1/moex-turnover/portfolio",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({identifiers,date_from:values.date_from,date_to:values.date_to,market_kind:values.market_kind,group_by_indices:values.group_by_indices==="yes"})});
