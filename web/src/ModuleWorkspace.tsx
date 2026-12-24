@@ -15,7 +15,12 @@ const date30 = () => {
 const API = import.meta.env.VITE_API_BASE_URL ?? "";
 
 const fieldSets: Record<string, Field[]> = {
-  "repo": [{key:"isins",label:"ISIN (каждый с новой строки)",type:"textarea",placeholder:"RU000A...",required:true}],
+  "repo": [
+    {key:"isins",label:"ISIN (каждый с новой строки)",type:"textarea",placeholder:"RU000A...",required:true},
+    {key:"overnight",label:"Overnight РЕПО",type:"select",defaultValue:"no"},
+    {key:"extra_days",label:"Дополнительные дни РЕПО",type:"number",defaultValue:"2"},
+    {key:"only_orange",label:"Показывать только бумаги с отсечкой в периоде",type:"select",defaultValue:"no"},
+  ],
   "calendar": [{key:"raw_text",label:"ISIN | количество (количество необязательно)",type:"textarea",placeholder:"RU000A... | 100",required:true}],
   "portfolio": [{key:"raw_text",label:"Позиции: ISIN | количество, каждая с новой строки",type:"textarea",placeholder:"RU000A... | 100",required:true}],
   "market-statistics": [
@@ -184,8 +189,9 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
     try {
       let payload:any;
       if(moduleId==="repo") {
-        const isins=values.isins.split(/[\\s,;]+/).filter(Boolean);
-        payload=await request("/api/v1/repo/check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({isins})});
+        const options={overnight:values.overnight==="yes",extra_days:Number(values.extra_days),only_orange:values.only_orange==="yes"};
+        if(file) { const form=new FormData();form.append("file",file);form.append("overnight",String(options.overnight));form.append("extra_days",String(options.extra_days));form.append("only_orange",String(options.only_orange));payload=await request("/api/v1/repo/upload",{method:"POST",body:form}); }
+        else { const isins=values.isins.split(/[\\s,;]+/).filter(Boolean);payload=await request("/api/v1/repo/check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({isins,...options})}); }
       } else if(moduleId==="calendar") {
         payload=await request("/api/v1/calendar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({raw_text:values.raw_text})});
       } else if(moduleId==="portfolio") {
@@ -284,8 +290,8 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
     {moduleId==="moex-turnover" && result?.portfolio_daily?.length>1 && <MiniLineChart data={result.portfolio_daily} valueKey="Оборот, ₽" label="Совокупный оборот портфеля, ₽"/>}
     {canRun ? <form className="workspace-form" onSubmit={submit}>
       <div className="form-head"><div><b>Параметры запроса</b><span>Данные загружаются из действующих сервисов проекта.</span></div><span className="api-chip">LIVE API</span></div>
-      {moduleId==="emission-documents" ? <label className="file-drop"><FileUp size={21}/><b>{file?.name ?? "Выберите PDF или DOCX"}</b><span>Максимальный размер — 30 МБ</span><input type="file" accept=".pdf,.docx,application/pdf" onChange={e=>setFile(e.target.files?.[0]??null)}/></label> :
-      <div className="form-grid">{fields.map(f=><label className={f.key==="isins"?"wide-field":""} key={f.key}><span>{f.label}</span>{((moduleId==="index-analytics" && ((f.key==="isins" || f.key==="as_of_date") ? values.analysis_mode!=="isin-history" : (f.key==="date_from" || f.key==="date_to" || f.key==="requested_dates") ? values.analysis_mode==="isin-history" : false)) || (moduleId==="sell-stress" && ((f.key==="use_all_stocks" && values.market_kind==="bonds") || (f.key==="q_max_shares" && values.market_kind!=="shares") || (f.key==="q_max_bonds" && values.market_kind!=="bonds")))) ? null : f.type==="select" ? <select value={values[f.key]??""} onChange={e=>update(f.key,e.target.value)}>{(f.key==="q_mode"?[["linear","Линейное"],["log","Логарифмическое"]]:f.key==="analysis_mode"?[["matrix","Матрица индексов"],["isin-history","История по ISIN"]]:f.key==="include_ndm"||f.key==="include_liquidity_stats"||f.key==="group_by_indices"||f.key==="use_all_stocks"?[["yes","Да"],["no","Нет"]]:f.key==="summary_variants"?[["3","3"],["4","4"],["5","5"]]:[["shares","Акции"],["bonds","Облигации"]]).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select> : f.type==="textarea" ? <textarea rows={4} value={values[f.key]??""} placeholder={f.placeholder} required={f.required} onChange={e=>update(f.key,e.target.value)}/> : <input type={f.type??"text"} value={values[f.key]??""} placeholder={f.placeholder} required={f.required} onChange={e=>update(f.key,e.target.value)}/>}</label>)}</div>}
+      {moduleId==="repo" && <label className="file-drop"><FileUp size={21}/><b>{file?.name ?? "Загрузить Excel или CSV с ISIN"}</b><span>CSV, XLSX или XLS · до 20 МБ</span><input type="file" accept=".csv,.xlsx,.xls" onChange={e=>setFile(e.target.files?.[0]??null)}/></label>}{moduleId==="emission-documents" ? <label className="file-drop"><FileUp size={21}/><b>{file?.name ?? "Выберите PDF или DOCX"}</b><span>Максимальный размер — 30 МБ</span><input type="file" accept=".pdf,.docx,application/pdf" onChange={e=>setFile(e.target.files?.[0]??null)}/></label> :
+      <div className="form-grid">{fields.map(f=><label className={f.key==="isins"?"wide-field":""} key={f.key}><span>{f.label}</span>{((moduleId==="index-analytics" && ((f.key==="isins" || f.key==="as_of_date") ? values.analysis_mode!=="isin-history" : (f.key==="date_from" || f.key==="date_to" || f.key==="requested_dates") ? values.analysis_mode==="isin-history" : false)) || (moduleId==="sell-stress" && ((f.key==="use_all_stocks" && values.market_kind==="bonds") || (f.key==="q_max_shares" && values.market_kind!=="shares") || (f.key==="q_max_bonds" && values.market_kind!=="bonds")))) ? null : f.type==="select" ? <select value={values[f.key]??""} onChange={e=>update(f.key,e.target.value)}>{(f.key==="q_mode"?[["linear","Линейное"],["log","Логарифмическое"]]:f.key==="analysis_mode"?[["matrix","Матрица индексов"],["isin-history","История по ISIN"]]:f.key==="include_ndm"||f.key==="include_liquidity_stats"||f.key==="group_by_indices"||f.key==="use_all_stocks"||f.key==="overnight"||f.key==="only_orange"?[["yes","Да"],["no","Нет"]]:f.key==="summary_variants"?[["3","3"],["4","4"],["5","5"]]:[["shares","Акции"],["bonds","Облигации"]]).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select> : f.type==="textarea" ? <textarea rows={4} value={values[f.key]??""} placeholder={f.placeholder} required={f.required} onChange={e=>update(f.key,e.target.value)}/> : <input type={f.type??"text"} value={values[f.key]??""} placeholder={f.placeholder} required={f.required} onChange={e=>update(f.key,e.target.value)}/>}</label>)}</div>}
       <div className="form-actions"><span>Расчёты выполняются на сервере; исходные сервисы Python сохраняются.</span><button type="submit" disabled={busy}>{busy?<LoaderCircle className="spin" size={15}/>:<Play size={14}/>} {busy?"Выполняется…":"Выполнить"}</button></div>
     </form> : <div className="empty-state"><div className="empty-icon"><RotateCcw size={22}/></div><h2>Перенос расчётного сценария</h2><p>{notReady[moduleId] ?? "Сценарий будет перенесён на новый backend с сохранением исходной логики."}</p><p>Раздел не подменяет реальные данные демонстрационными значениями.</p></div>}
     {error && <div className="error-panel"><b>Не удалось выполнить запрос</b><span>{error}</span></div>}
