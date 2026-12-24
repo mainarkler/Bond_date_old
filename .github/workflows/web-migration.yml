@@ -51,3 +51,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build Streamlit-free production image
         run: docker build -f Dockerfile.web -t bond-date-web:test .
+      - name: Smoke test the container and served React app
+        run: |
+          docker run -d --name bond-date-web-smoke -p 8000:10000 bond-date-web:test
+          trap 'docker rm -f bond-date-web-smoke >/dev/null 2>&1 || true' EXIT
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/api/v1/health >/dev/null; then ready=1; break; fi
+            sleep 2
+          done
+          test "$ready" = "1"
+          curl -fsS http://localhost:8000/ | grep -q 'id="root"'
