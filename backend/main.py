@@ -44,7 +44,6 @@ MODULES = [
     {"id": "moex-news", "name": "Новости MOEX", "group": "Аналитика", "description": "Поиск новостей по дате и ISIN."},
     {"id": "company-analysis", "name": "AI-анализ компании", "group": "Аналитика", "description": "Новости, инвестиционный сигнал и фундаментальные факторы."},
     {"id": "emission-documents", "name": "Эмиссионные документы", "group": "Аналитика", "description": "PDF/DOCX, OCR и анализ условий выпуска и рисков."},
-    {"id": "issuers", "name": "Эмитенты облигаций", "group": "Данные", "description": "Поиск и аналитика эмитентов на основе существующего PostgreSQL view."},
 ]
 
 @app.get("/api/v1/health")
