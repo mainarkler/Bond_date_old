@@ -98,6 +98,50 @@ function downloadPdf(base64: string, filename: string, mime = "application/pdf")
   URL.revokeObjectURL(url);
 }
 
+
+function parseEmailList(value:string) {
+  const values = value.split(/[;,\\s]+/).filter(Boolean);
+  const unique = [...new Set(values)];
+  const pattern = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$/;
+  return {valid:unique.filter(item=>pattern.test(item)), invalid:unique.filter(item=>!pattern.test(item))};
+}
+
+function encodedHeader(value:string) {
+  return "=?UTF-8?B?" + btoa(unescape(encodeURIComponent(value))) + "?=";
+}
+
+function downloadEmailDraft(to:string[], cc:string[], subject:string, body:string, attachments:{name:string;mime:string;base64:string}[]) {
+  const boundary = "----=_BondDate_" + Date.now();
+  const lines = [
+    "To: " + to.join(", "),
+    ...(cc.length ? ["Cc: " + cc.join(", ")] : []),
+    "Subject: " + encodedHeader(subject),
+    "MIME-Version: 1.0",
+    'Content-Type: multipart/mixed; boundary="' + boundary + '"',
+    "",
+    "--" + boundary,
+    'Content-Type: text/plain; charset="UTF-8"',
+    "Content-Transfer-Encoding: 8bit",
+    "",
+    body,
+  ];
+  for (const attachment of attachments) {
+    lines.push(
+      "--" + boundary,
+      'Content-Type: ' + attachment.mime + '; name="' + attachment.name + '"',
+      "Content-Transfer-Encoding: base64",
+      'Content-Disposition: attachment; filename="' + attachment.name + '"',
+      "",
+      (attachment.base64.match(/.{1,76}/g) || []).join("\\r\\n"),
+    );
+  }
+  lines.push("--" + boundary + "--", "");
+  const url = URL.createObjectURL(new Blob([lines.join("\\r\\n")], {type:"message/rfc822"}));
+  const link = document.createElement("a");
+  link.href = url; link.download = "bond-date-report.eml"; link.click();
+  URL.revokeObjectURL(url);
+}
+
 export default function ModuleWorkspace({moduleId,name,description}:Props) {
   const fields = fieldSets[moduleId] ?? [];
   const initial = useMemo(() => Object.fromEntries(fields.map(f=>[f.key,f.defaultValue ?? ""])), [moduleId]);
