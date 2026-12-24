@@ -59,3 +59,47 @@ def test_sell_stress_validation_rejects_invalid_date_range():
             market_kind="bonds", isin="", secid="SU26238RMFS4", q_max=100000,
             c_value=1, date_from="2024-02-01", date_to="2024-01-01", q_mode="linear",
         )
+
+
+
+def test_market_statistics_and_turnover_routes_are_registered_once():
+    route_pairs = [
+        ("/api/v1/market-statistics", "GET"),
+        ("/api/v1/turnover-export", "POST"),
+    ]
+    for path, method in route_pairs:
+        matches = [
+            route for route in app.routes
+            if getattr(route, "path", None) == path and method in getattr(route, "methods", set())
+        ]
+        assert len(matches) == 1
+
+
+def test_index_analytics_request_supports_legacy_date_modes():
+    from backend.routes import IndexAnalyticsRequest
+
+    one_day = IndexAnalyticsRequest(
+        index_codes=["IMOEX"],
+        date_from="2026-01-15",
+        date_to="2026-01-15",
+    )
+    date_range = IndexAnalyticsRequest(
+        index_codes=["IMOEX", "RTSI"],
+        date_from="2026-01-01",
+        date_to="2026-01-31",
+    )
+    explicit_dates = IndexAnalyticsRequest(
+        index_codes=["IMOEX"],
+        date_from="2026-01-01",
+        date_to="2026-01-31",
+        requested_dates=["2026-01-03", "2026-01-15", "2026-01-30"],
+    )
+    assert one_day.date_from == one_day.date_to
+    assert date_range.index_codes == ["IMOEX", "RTSI"]
+    assert len(explicit_dates.requested_dates) == 3
+
+
+def test_historical_index_membership_api_exposes_detail_and_summary_export():
+    paths = app.openapi()["paths"]
+    assert "/api/v1/index-membership/history" in paths
+    assert "post" in paths["/api/v1/index-membership/history"]
