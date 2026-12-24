@@ -32,6 +32,7 @@ def test_fastapi_exposes_first_wave_of_migrated_services():
     paths = set(app.openapi()["paths"])
     assert "/api/v1/repo/check" in paths
     assert "/api/v1/repo/upload" in paths
+    assert "/api/v1/vm/report" in paths
     assert "/api/v1/calendar" in paths
     assert "/api/v1/portfolio/report" in paths
     assert "/api/v1/market-statistics" in paths
