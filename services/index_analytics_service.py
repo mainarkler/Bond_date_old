@@ -6,6 +6,41 @@ from typing import Iterable, List, Optional, Set, Tuple
 
 import pandas as pd
 
+def ticker_to_isin_cached(ticker: str, request_get) -> Optional[str]:
+    secid = str(ticker).strip().upper()
+    if not secid:
+        return None
+
+    response = request_get(
+        "https://iss.moex.com/iss/securities.json",
+        params={"q": secid, "iss.meta": "off"},
+        timeout=30,
+    )
+    js = response.json()
+    rows = js.get("securities", {}).get("data", [])
+    cols = js.get("securities", {}).get("columns", [])
+    if not rows or not cols:
+        return None
+
+    df = pd.DataFrame(rows, columns=cols)
+    if df.empty:
+        return None
+
+    secid_col = "secid" if "secid" in df.columns else "SECID"
+    isin_col = "isin" if "isin" in df.columns else "ISIN"
+    if secid_col not in df.columns or isin_col not in df.columns:
+        return None
+
+    match = df[df[secid_col].astype(str).str.upper() == secid]
+    if match.empty:
+        return None
+
+    isin = match[isin_col].iloc[0]
+    return str(isin).strip().upper() if pd.notna(isin) and str(isin).strip() else None
+
+
+
+
 def _empty_index_weights_df() -> pd.DataFrame:
     return pd.DataFrame(columns=["Date", "ISIN", "Tiker", "Weight"])
 
