@@ -36,8 +36,12 @@ def calculate_sell_stress(
         raise ValueError("Рынок должен быть shares или bonds.")
     if not 0 < float(c_value) <= 1:
         raise ValueError("Коэффициент C должен быть больше 0 и не больше 1.")
-    if not 0 < float(q_max) <= 100:
-        raise ValueError("Q max должен быть в диапазоне от 0 до 100.")
+    if float(q_max) <= 0:
+        raise ValueError("Q max должен быть положительным.")
+    if market == "shares" and float(q_max) > 100:
+        raise ValueError("Для акций Q max не может превышать 100% free-float.")
+    if market == "bonds" and float(q_max) > 1_000_000_000_000:
+        raise ValueError("Для облигаций Q max превышает допустимый диапазон.")
     if not 2 <= int(q_points) <= engine.MAX_Q_POINTS_PER_SECURITY:
         raise ValueError(f"Количество точек должно быть от 2 до {engine.MAX_Q_POINTS_PER_SECURITY}.")
     if q_mode not in {"linear", "log"}:
