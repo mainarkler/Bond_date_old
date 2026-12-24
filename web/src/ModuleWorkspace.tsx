@@ -12,6 +12,8 @@ const date30 = () => {
   const d = new Date(); d.setDate(d.getDate()-30);
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 };
+const date90 = () => { const d = new Date(); d.setDate(d.getDate()-90); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+const yesterday = () => { const d = new Date(); d.setDate(d.getDate()-1); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 const API = import.meta.env.VITE_API_BASE_URL ?? "";
 
 const fieldSets: Record<string, Field[]> = {
@@ -26,14 +28,14 @@ const fieldSets: Record<string, Field[]> = {
   "market-statistics": [
     {key:"identifier",label:"SECID или ISIN",placeholder:"SBER",required:true},
     {key:"market_kind",label:"Тип рынка",type:"select",defaultValue:"shares"},
-    {key:"date_from",label:"Дата начала",type:"date",defaultValue:date30(),required:true},
-    {key:"date_to",label:"Дата окончания",type:"date",defaultValue:today(),required:true},
+    {key:"date_from",label:"Дата начала",type:"date",defaultValue:date90(),required:true},
+    {key:"date_to",label:"Дата окончания",type:"date",defaultValue:yesterday(),required:true},
   ],
   "turnover-export": [
     {key:"identifiers",label:"SECID / ISIN (по одному на строку)",type:"textarea",placeholder:"SBER, GAZP",required:true},
     {key:"market_kind",label:"Тип рынка",type:"select",defaultValue:"shares"},
     {key:"date_from",label:"Дата начала",type:"date",defaultValue:date30(),required:true},
-    {key:"date_to",label:"Дата окончания",type:"date",defaultValue:today(),required:true},
+    {key:"date_to",label:"Дата окончания",type:"date",defaultValue:yesterday(),required:true},
     {key:"include_ndm",label:"Показывать SPEQ / NDM",type:"select",defaultValue:"yes"},
     {key:"include_liquidity_stats",label:"Рассчитать ADTV / MDTV",type:"select",defaultValue:"no"},
   ],
