@@ -22,7 +22,7 @@ from services.signal_service import get_investment_signal
 from services.news_service import NewsServiceError, get_news, get_news_by_date, get_news_by_isin
 from services.emission_documents import extract_document, analyze_document, build_analysis_report
 from services.moex_turnover import MoexTurnoverClient
-from services.sell_stress_service import calculate_sell_stress
+from services.sell_stress_service import calculate_sell_stress, calculate_sell_stress_batch
 from services.index_analytics_service import fetch_index_weights
 from sell_stress_ui.data import fetch_historical_index_memberships_for_isins, fetch_index_membership_for_tickers
 
@@ -50,6 +50,17 @@ class SellStressRequestModel(BaseModel):
     q_mode: Literal["linear", "log"] = "log"
     q_points: int = Field(default=100, ge=2, le=1000)
 
+
+class SellStressBatchRequest(BaseModel):
+    market_kind: Literal["shares", "bonds"] = "shares"
+    entries: list[dict[str, Any]] = Field(default_factory=list, max_length=1000)
+    use_all_stocks: bool = False
+    q_max: float = Field(default=10, gt=0)
+    c_value: float = Field(default=1, ge=0, le=1)
+    date_from: date
+    date_to: date
+    q_mode: Literal["linear", "log"] = "log"
+    q_points: int = Field(default=200, ge=2, le=1000)
 
 class IsinBatchRequest(BaseModel):
     isins: list[str] = Field(min_length=1, max_length=500)
@@ -373,6 +384,20 @@ def sell_stress_calculate(request: SellStressRequestModel) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Ошибка расчёта Sell Stress: {exc}") from exc
+@router.post("/sell-stress/batch")
+def sell_stress_batch(request: SellStressBatchRequest) -> dict[str, Any]:
+    try:
+        payload = calculate_sell_stress_batch(
+            market_kind=request.market_kind, entries=request.entries, use_all_stocks=request.use_all_stocks,
+            q_max=request.q_max, c_value=request.c_value, date_from=request.date_from.isoformat(),
+            date_to=request.date_to.isoformat(), q_mode=request.q_mode, q_points=request.q_points,
+        )
+        return jsonable_encoder(payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Ошибка пакетного Sell Stress: {exc}") from exc
+
 @router.get("/moex-turnover/{secid}")
 def moex_turnover(
     secid: str,
