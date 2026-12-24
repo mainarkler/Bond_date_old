@@ -6,10 +6,8 @@ import re
 from typing import Annotated, Any
 
 import requests
-from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.responses import Response
-from fastapi.encoders import jsonable_encoder
-from starlette.responses import JSONResponse
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import Response, JSONResponse
 
 app = FastAPI(title="BondDate MOEX ISS Relay", docs_url=None, redoc_url=None)
 UPSTREAM = "https://iss.moex.com/iss/engines/futures/markets/forts/securities"
@@ -31,8 +29,8 @@ def require_token(authorization: Annotated[str | None, Header()] = None) -> None
         raise HTTPException(status_code=401, detail="Unauthorized")
 
 
-def forward(path: str, params: dict[str, Any] | None = None, xml: bool = False):
-    safe_params = {key: value for key, value in (params or {}).items() if key in ALLOWED_PARAMS}
+def forward(path: str, params: dict[str, Any], xml: bool = False):
+    safe_params = {key: value for key, value in params.items() if key in ALLOWED_PARAMS}
     try:
         upstream = requests.get(
             UPSTREAM + path,
@@ -46,7 +44,7 @@ def forward(path: str, params: dict[str, Any] | None = None, xml: bool = False):
     if xml:
         return Response(content=upstream.content, media_type="application/xml", status_code=upstream.status_code)
     try:
-        return JSONResponse(content=jsonable_encoder(upstream.json()), status_code=upstream.status_code)
+        return JSONResponse(content=upstream.json(), status_code=upstream.status_code)
     except ValueError as exc:
         raise HTTPException(status_code=502, detail="MOEX ISS returned invalid JSON") from exc
 
@@ -57,15 +55,12 @@ def health():
 
 
 @app.get("/forts/securities", dependencies=[Depends(require_token)])
-def forts_securities(iss_meta: str | None = None):
-    params = {"iss.meta": iss_meta} if iss_meta is not None else {}
-    # Preserve the client's exact ISS query parameters via the explicit endpoint contract.
-    from fastapi import Request
-    return forward("/" , params, xml=True)
+def forts_securities(request: Request):
+    return forward(".xml", dict(request.query_params), xml=True)
 
 
 @app.get("/forts/securities/{secid}", dependencies=[Depends(require_token)])
-def forts_security(secid: str, request_params: dict[str, Any] | None = None):
+def forts_security(secid: str, request: Request):
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", secid):
         raise HTTPException(status_code=400, detail="Invalid SECID")
-    return forward("/" + secid + ".json", request_params, xml=False)
+    return forward("/" + secid + ".json", dict(request.query_params), xml=False)
