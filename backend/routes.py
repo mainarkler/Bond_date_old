@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
 
 from services.vm_api_service import get_vm_quote
-from services.bond_analytics import fetch_isins, get_bond_schedule, isin_format_valid, isin_checksum_valid, parse_portfolio_entries, build_portfolio_report, dataframe_to_portfolio_excel_bytes
+from services.bond_analytics import fetch_isins, get_bond_schedule, isin_format_valid, isin_checksum_valid, parse_portfolio_entries, build_portfolio_report, dataframe_to_portfolio_excel_bytes, resolve_market_security_profile, load_market_history_values, calculate_turnover_liquidity_stats, load_turnover_components_via_iss
 from services.bonds_market_change import build_bonds_market_change, fetch_traded_bonds
 from services.company_news_analysis import get_company_news_analysis
 from services.fundamental_engine import analyze_company_fundamentals
@@ -44,6 +44,13 @@ class IsinBatchRequest(BaseModel):
 
 class PortfolioReportRequest(BaseModel):
     raw_text: str = Field(min_length=1, max_length=100_000)
+
+
+class TurnoverExportRequest(BaseModel):
+    identifiers: list[str] = Field(min_length=1, max_length=200)
+    market_kind: Literal['shares', 'bonds'] = 'shares'
+    date_from: date
+    date_to: date
 
 
 class IndexHistoryRequest(BaseModel):
@@ -90,6 +97,56 @@ def portfolio_report(request: PortfolioReportRequest) -> dict[str, Any]:
         }
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Ошибка расчёта портфеля: {exc}") from exc
+
+@router.get("/market-statistics")
+def market_statistics(identifier: str, market_kind: Literal['shares','bonds'], date_from: date, date_to: date) -> dict[str, Any]:
+    if date_from > date_to: raise HTTPException(status_code=422, detail="Дата начала периода позже даты окончания.")
+    try:
+        profile = resolve_market_security_profile(identifier, market_kind)
+        history = load_market_history_values(profile['secid'], market_kind, date_from.isoformat(), date_to.isoformat())
+        stats = calculate_turnover_liquidity_stats(history)
+        from io import BytesIO
+        output = BytesIO()
+        with pd.ExcelWriter(output, engine='openpyxl') as writer:
+            history.to_excel(writer, index=False, sheet_name='История')
+            stats.to_excel(writer, index=False, sheet_name='Статистика')
+        safe_history = history.astype(object).where(pd.notna(history), None)
+        return {
+            "profile": jsonable_encoder(profile),
+            "items": jsonable_encoder(safe_history.to_dict("records")),
+            "statistics": jsonable_encoder(stats.astype(object).where(pd.notna(stats), None).to_dict("records")),
+            "count": len(history),
+            "csv_base64": base64.b64encode(history.to_csv(index=False).encode("utf-8-sig")).decode("ascii"),
+            "excel_base64": base64.b64encode(output.getvalue()).decode("ascii"),
+        }
+    except ValueError as exc: raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc: raise HTTPException(status_code=502, detail=f"Ошибка статистики MOEX: {exc}") from exc
+
+@router.post("/turnover-export")
+def turnover_export(request: TurnoverExportRequest) -> dict[str, Any]:
+    if request.date_from > request.date_to: raise HTTPException(status_code=422, detail="Дата начала периода позже даты окончания.")
+    frames, totals, errors = [], [], []
+    for identifier in dict.fromkeys(v.strip().upper() for v in request.identifiers if v.strip()):
+        try:
+            profile = resolve_market_security_profile(identifier, request.market_kind)
+            daily, summary = load_turnover_components_via_iss(profile['secid'], request.market_kind, request.date_from.isoformat(), request.date_to.isoformat())
+            frames.append(daily)
+            totals.append({"identifier": identifier, "secid": profile["secid"], **summary})
+        except Exception as exc: errors.append({"identifier": identifier, "error": str(exc)})
+    combined = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    from io import BytesIO
+    output = BytesIO()
+    with pd.ExcelWriter(output, engine='openpyxl') as writer:
+        combined.to_excel(writer, index=False, sheet_name='Обороты')
+        pd.DataFrame(totals).to_excel(writer, index=False, sheet_name='Итого')
+    safe_combined = combined.astype(object).where(pd.notna(combined), None)
+    return {
+        "items": jsonable_encoder(safe_combined.to_dict("records")),
+        "totals": jsonable_encoder(totals),
+        "count": len(combined),
+        "errors": errors,
+        "excel_base64": base64.b64encode(output.getvalue()).decode("ascii"),
+    }
 
 @router.get("/vm")
 def vm_quote(
