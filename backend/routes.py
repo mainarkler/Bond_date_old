@@ -287,16 +287,21 @@ def bonds_market_change(date_from: date, date_to: date) -> dict[str, Any]:
     try:
         bonds = fetch_traded_bonds()
         frame = build_bonds_market_change(bonds, date_from, date_to)
+        display = frame.rename(columns={"EMITENT_TITLE": "Emitent Name", "EMITENT_INN": "INN", "SHORTNAME": "Название облигации", "DURATION_DAYS": "Дюрация, дни", "TURNOVER_RUB": "Оборот, ₽", "PRICE_FROM": "Цена Data From", "PRICE_TO": "Цена Data To"})
+        columns = ["SECID", "ISIN", "Emitent Name", "INN", "Название облигации", "Дюрация, дни", "Оборот, ₽", "Цена Data From", "Цена Data To"]
+        display = display[[column for column in columns if column in display.columns]]
+        output = BytesIO()
+        with pd.ExcelWriter(output, engine="openpyxl") as writer:
+            display.to_excel(writer, index=False, sheet_name="Bonds Market Change")
+        safe = display.astype(object).where(pd.notna(display), None)
         return {
-            "items": jsonable_encoder(frame.astype(object).where(pd.notna(frame), None).to_dict("records")),
-            "count": len(frame),
-            "errors": frame.attrs.get("errors", []),
-            "date_from": date_from.isoformat(),
-            "date_to": date_to.isoformat(),
+            "items": jsonable_encoder(safe.to_dict("records")), "count": len(display),
+            "errors": frame.attrs.get("errors", []), "date_from": date_from.isoformat(), "date_to": date_to.isoformat(),
+            "excel_base64": base64.b64encode(output.getvalue()).decode("ascii"),
+            "csv_base64": base64.b64encode(display.to_csv(index=False).encode("utf-8-sig")).decode("ascii"),
         }
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Ошибка загрузки Bonds Market Change: {exc}") from exc
-
 
 @router.get("/news")
 def latest_news(
