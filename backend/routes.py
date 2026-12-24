@@ -64,7 +64,7 @@ def bonds_market_change(date_from: date, date_to: date) -> dict[str, Any]:
         bonds = fetch_traded_bonds()
         frame = build_bonds_market_change(bonds, date_from, date_to)
         return {
-            "items": jsonable_encoder(frame.where(pd.notna(frame), None).to_dict("records")),
+            "items": jsonable_encoder(frame.astype(object).where(pd.notna(frame), None).to_dict("records")),
             "count": len(frame),
             "errors": frame.attrs.get("errors", []),
             "date_from": date_from.isoformat(),
@@ -157,7 +157,7 @@ def index_membership_history(request: IndexHistoryRequest) -> dict[str, Any]:
             request.isins, request.as_of_date.isoformat(), tuple(code.upper() for code in request.index_codes)
         )
         return {
-            "items": jsonable_encoder(frame.where(pd.notna(frame), None).to_dict("records")),
+            "items": jsonable_encoder(frame.astype(object).where(pd.notna(frame), None).to_dict("records")),
             "count": len(frame),
         }
     except ValueError as exc:
