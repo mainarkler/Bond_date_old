@@ -11,13 +11,10 @@ node_modules
 .pytest_cache
 .mypy_cache
 
-# Legacy Streamlit entry points stay out of the main web image.
+# Legacy Streamlit entry points are retained in Git during migration, but excluded from the web image.
 app.py
 app_sell_stress_xml.py
 index_analytics.py
+api/streamlit_app.py
 emission_app/app.py
 requirements-codespaces.txt
-
-# The dedicated issuer-panel image needs this entry point and its requirements.
-!api/streamlit_app.py
-!requirements-codespaces.txt
