@@ -251,7 +251,7 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
 
   const canRun = fields.length>0 || moduleId==="emission-documents";
   const emailAttachments = [
-    result?.excel_base64 ? {name:moduleId==="portfolio"?"portfolio_report.xlsx":moduleId==="calendar"?"bond_calendar.xlsx":moduleId==="moex-turnover"?"moex_turnover_dashboard.xlsx":moduleId==="index-analytics"?"index-weights.xlsx":moduleId==="variation-margin"?"vm_report.xlsx":"bond-date-report.xlsx",mime:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",base64:result.excel_base64} : null,
+    result?.excel_base64 ? {name:moduleId==="portfolio"?"portfolio_report.xlsx":moduleId==="calendar"?"bond_calendar.xlsx":moduleId==="moex-turnover"?"moex_turnover_dashboard.xlsx":moduleId==="index-analytics"?"index-weights.xlsx":moduleId==="variation-margin"?"vm_report.xlsx":moduleId==="repo"?"bond_data.xlsx":moduleId==="sell-stress"?"sell_stress_deltaP.xlsx":moduleId==="turnover-export"?"turnover_export.xlsx":moduleId==="bonds-market-change"?"bonds_market_change.xlsx":moduleId==="market-statistics"?"market_statistics.xlsx":"bond-date-report.xlsx",mime:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",base64:result.excel_base64} : null,
     result?.report_pdf_base64 ? {name:"analysis-report.pdf",mime:"application/pdf",base64:result.report_pdf_base64} : null,
   ].filter(Boolean) as {name:string;mime:string;base64:string}[];
   const tableItems = Array.isArray(result?.items) ? result.items : null;
