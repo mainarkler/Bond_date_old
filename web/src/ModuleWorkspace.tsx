@@ -16,7 +16,7 @@ const API = import.meta.env.VITE_API_BASE_URL ?? "";
 
 const fieldSets: Record<string, Field[]> = {
   "repo": [{key:"isins",label:"ISIN (каждый с новой строки)",type:"textarea",placeholder:"RU000A...",required:true}],
-  "calendar": [{key:"isins",label:"ISIN (каждый с новой строки)",type:"textarea",placeholder:"RU000A...",required:true}],
+  "calendar": [{key:"raw_text",label:"ISIN | количество (количество необязательно)",type:"textarea",placeholder:"RU000A... | 100",required:true}],
   "portfolio": [{key:"raw_text",label:"Позиции: ISIN | количество, каждая с новой строки",type:"textarea",placeholder:"RU000A... | 100",required:true}],
   "market-statistics": [
     {key:"identifier",label:"SECID или ISIN",placeholder:"SBER",required:true},
@@ -115,9 +115,11 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
     event.preventDefault(); setBusy(true);setError("");setResult(null);
     try {
       let payload:any;
-      if(moduleId==="repo" || moduleId==="calendar") {
+      if(moduleId==="repo") {
         const isins=values.isins.split(/[\\s,;]+/).filter(Boolean);
-        payload=await request(moduleId==="repo"?"/api/v1/repo/check":"/api/v1/calendar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({isins})});
+        payload=await request("/api/v1/repo/check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({isins})});
+      } else if(moduleId==="calendar") {
+        payload=await request("/api/v1/calendar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({raw_text:values.raw_text})});
       } else if(moduleId==="portfolio") {
         payload=await request("/api/v1/portfolio/report",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({raw_text:values.raw_text})});
       } else if(moduleId==="market-statistics") {
