@@ -59,7 +59,7 @@ const fieldSets: Record<string, Field[]> = {
   ],
   "sell-stress": [
     {key:"market_kind",label:"Тип инструмента",type:"select",defaultValue:"shares"},
-    {key:"entries",label:"ISIN / тикеры; необязательно указать Q после вертикальной черты",type:"textarea",placeholder:"RU0009029540 | 10\\nSBER | 5"},
+    {key:"entries",label:"ISIN / тикеры; необязательно указать Q после вертикальной черты",type:"textarea",placeholder:"RU0009029540 | 10\nSBER | 5"},
     {key:"use_all_stocks",label:"Рассчитать все акции из индексов MOEX",type:"select",defaultValue:"no"},
     {key:"q_max_shares",label:"Максимальный Q для акций (% free-float)",type:"number",defaultValue:"10"},
     {key:"q_max_bonds",label:"Максимальный Q для облигаций (объём)",type:"number",defaultValue:"300000000"},
@@ -118,9 +118,9 @@ function MiniLineChart({data,valueKey,label}:{data:any[];valueKey:string;label:s
   return <div className="chart-card"><b>{label}</b><svg viewBox="0 0 720 230" role="img" aria-label={label}><line x1="28" y1="194" x2="692" y2="194" stroke="var(--line)" strokeWidth="1"/><polyline points={points} fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round"/></svg><div className="chart-foot"><span>Мин.: {min.toLocaleString("ru-RU")}</span><span>Макс.: {max.toLocaleString("ru-RU")}</span></div></div>;
 }
 function parseEmailList(value:string) {
-  const values = value.split(/[;,\\s]+/).filter(Boolean);
+  const values = value.split(/[;,\s]+/).filter(Boolean);
   const unique = [...new Set(values)];
-  const pattern = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$/;
+  const pattern = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
   return {valid:unique.filter(item=>pattern.test(item)), invalid:unique.filter(item=>!pattern.test(item))};
 }
 
@@ -150,11 +150,11 @@ function downloadEmailDraft(to:string[], cc:string[], subject:string, body:strin
       "Content-Transfer-Encoding: base64",
       'Content-Disposition: attachment; filename="' + attachment.name + '"',
       "",
-      (attachment.base64.match(/.{1,76}/g) || []).join("\\r\\n"),
+      (attachment.base64.match(/.{1,76}/g) || []).join("\r\n"),
     );
   }
   lines.push("--" + boundary + "--", "");
-  const url = URL.createObjectURL(new Blob([lines.join("\\r\\n")], {type:"message/rfc822"}));
+  const url = URL.createObjectURL(new Blob([lines.join("\r\n")], {type:"message/rfc822"}));
   const link = document.createElement("a");
   link.href = url; link.download = "bond-date-report.eml"; link.click();
   URL.revokeObjectURL(url);
@@ -193,7 +193,7 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
       if(moduleId==="repo") {
         const options={overnight:values.overnight==="yes",extra_days:Number(values.extra_days),only_orange:values.only_orange==="yes"};
         if(file) { const form=new FormData();form.append("file",file);form.append("overnight",String(options.overnight));form.append("extra_days",String(options.extra_days));form.append("only_orange",String(options.only_orange));payload=await request("/api/v1/repo/upload",{method:"POST",body:form}); }
-        else { const isins=values.isins.split(/[\\s,;]+/).filter(Boolean);payload=await request("/api/v1/repo/check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({isins,...options})}); }
+        else { const isins=values.isins.split(/[\s,;]+/).filter(Boolean);payload=await request("/api/v1/repo/check",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({isins,...options})}); }
       } else if(moduleId==="calendar") {
         payload=await request("/api/v1/calendar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({raw_text:values.raw_text})});
       } else if(moduleId==="portfolio") {
@@ -202,7 +202,7 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
         const qs="?identifier="+encodeURIComponent(values.identifier)+"&market_kind="+values.market_kind+"&date_from="+values.date_from+"&date_to="+values.date_to;
         payload=await request("/api/v1/market-statistics"+qs);
       } else if(moduleId==="turnover-export") {
-        const identifiers=values.identifiers.split(/[\\s,;]+/).filter(Boolean);
+        const identifiers=values.identifiers.split(/[\s,;]+/).filter(Boolean);
         payload=await request("/api/v1/turnover-export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({identifiers,market_kind:values.market_kind,date_from:values.date_from,date_to:values.date_to,include_ndm:values.include_ndm==="yes",include_liquidity_stats:values.include_liquidity_stats==="yes"})});
       } else if(moduleId==="variation-margin") {
         payload=await request("/api/v1/vm/report",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({trade_name:values.trade_name,quantity:Number(values.quantity)})});
@@ -222,19 +222,19 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
         ]);
         payload={analysis,keyword,signal,fundamental};
       } else if(moduleId==="sell-stress") {
-        const entries=values.entries.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean).map(line=>{const parts=line.split(/[|;,\\t]+/).map(part=>part.trim()).filter(Boolean);return {identifier:parts[0],q_max:parts[1]?Number(parts[1]):Number(values.market_kind==="shares"?values.q_max_shares:values.q_max_bonds)};});
+        const entries=values.entries.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{const parts=line.split(/[|;,\t]+/).map(part=>part.trim()).filter(Boolean);return {identifier:parts[0],q_max:parts[1]?Number(parts[1]):Number(values.market_kind==="shares"?values.q_max_shares:values.q_max_bonds)};});
         payload=await request("/api/v1/sell-stress/batch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({market_kind:values.market_kind,entries,use_all_stocks:values.use_all_stocks==="yes",q_max:Number(values.market_kind==="shares"?values.q_max_shares:values.q_max_bonds),c_value:Number(values.c_value),date_from:values.date_from,date_to:values.date_to,q_mode:values.q_mode,q_points:Number(values.q_points)})});
       } else if(moduleId==="moex-turnover") {
-        const identifiers=values.identifiers.split(/[\\s,;]+/).filter(Boolean);
+        const identifiers=values.identifiers.split(/[\s,;]+/).filter(Boolean);
         payload=await request("/api/v1/moex-turnover/portfolio",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({identifiers,date_from:values.date_from,date_to:values.date_to,market_kind:values.market_kind,group_by_indices:values.group_by_indices==="yes"})});
       } else if(moduleId==="index-analytics") {
-        const index_codes=values.index_codes.split(/[\\s,;]+/).filter(Boolean);
+        const index_codes=values.index_codes.split(/[\s,;]+/).filter(Boolean);
         if(values.analysis_mode==="isin-history") {
-          const isins=values.isins.split(/[\\s,;]+/).filter(Boolean);
+          const isins=values.isins.split(/[\s,;]+/).filter(Boolean);
           if(!isins.length) throw new Error("Укажите хотя бы один ISIN.");
           payload=await request("/api/v1/index-membership/history",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({isins,as_of_date:values.as_of_date,index_codes})});
         } else {
-          const requested_dates=values.requested_dates.split(/[\\s,;]+/).filter(Boolean);
+          const requested_dates=values.requested_dates.split(/[\s,;]+/).filter(Boolean);
           payload=await request("/api/v1/index-analytics/matrix",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({index_codes,date_from:values.date_from,date_to:values.date_to,requested_dates:requested_dates.length?requested_dates:null})});
         }
       } else if(moduleId==="emission-documents") {
@@ -319,7 +319,7 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
       {result.invalid_checksum?.length>0 && <div className="error-panel">Неверная контрольная сумма ISIN: {result.invalid_checksum.join(", ")}</div>}
       {result.meta_csv_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.meta_csv_base64,"sell-stress-meta.csv","text/csv")}><Download size={15}/> Скачать Meta CSV</button>}{result.meta_excel_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.meta_excel_base64,"sell-stress-meta.xlsx","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}><Download size={15}/> Скачать Meta Excel</button>}{result.html_report_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.html_report_base64,"sell-stress-batch-report.html","text/html")}><Download size={15}/> Скачать HTML-отчёт</button>}{result.meta && <pre className="json-result">{JSON.stringify(result.meta,null,2)}</pre>}{tableItems ? <><div className="result-meta">Строк: {result.count ?? tableItems.length}{result.errors?.length? ` · Ошибок: ${result.errors.length}`:""}</div><div className="table-scroll"><table><thead><tr>{columns.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{tableItems.map((row:any,i:number)=><tr key={i}>{columns.map(c=><td key={c}>{row[c]===null||row[c]===undefined?"—":String(row[c])}</td>)}</tr>)}</tbody></table></div>{totalsItems.length>0 && <><h3>Оборот по инструментам</h3><pre className="json-result">{JSON.stringify(totalsItems,null,2)}</pre></>}{portfolioDaily.length>0 && <><h3>Совокупный оборот по дням</h3><pre className="json-result">{JSON.stringify(portfolioDaily,null,2)}</pre></>}{indexSummary.length>0 && <><h3>Сводка по индексам</h3><pre className="json-result">{JSON.stringify(indexSummary,null,2)}</pre></>}{statsItems.length>0 && <><h3>ADTV / MDTV</h3><pre className="json-result">{JSON.stringify(statsItems,null,2)}</pre></>}{matrixItems.length>0 && <><h3>Матрица весов индексов</h3><div className="table-scroll"><table><thead><tr>{matrixColumns.map(col=><th key={col}>{col}</th>)}</tr></thead><tbody>{matrixItems.map((row:any,i:number)=><tr key={i}>{matrixColumns.map(col=><td key={col}>{row[col]===null||row[col]===undefined?"—":String(row[col])}</td>)}</tr>)}</tbody></table></div></>}{Array.isArray(result.summary) && <><h3>Сводка по ISIN</h3><div className="table-scroll"><table><thead><tr>{Object.keys(result.summary[0]??{}).map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{result.summary.map((row:any,i:number)=><tr key={i}>{Object.keys(row).map(c=><td key={c}>{row[c]===null||row[c]===undefined?"—":String(row[c])}</td>)}</tr>)}</tbody></table></div></>}{result.invalid_isins?.length>0 && <div className="error-panel"><b>Некорректные ISIN</b><span>{result.invalid_isins.join(", ")}</span></div>}{result.failed_indices?.length>0 && <div className="error-panel"><b>Часть индексов не удалось проверить</b><span>{result.failed_indices.join(", ")}</span></div>}{result.failed_isins?.length>0 && <div className="error-panel"><b>Не удалось разрешить ISIN</b><span>{result.failed_isins.join(", ")}</span></div>}{result.errors?.length>0 && <div className="error-panel"><b>Частичные ошибки загрузки</b><span>{result.errors.map((e:any)=>typeof e==="string"?e:JSON.stringify(e)).join(" · ")}</span></div>}</> : <pre className="json-result">{JSON.stringify(Object.fromEntries(Object.entries(result).filter(([k])=>k!=="report_pdf_base64")),null,2)}</pre>}
       {emailAttachments.length>0 && <div className="email-compose">
-        <button className="download-report" type="button" onClick={()=>{setEmailOpen(!emailOpen);if(!emailSubject)setEmailSubject(name+" на "+today());if(!emailBody)setEmailBody("Коллеги, добрый день!\\n\\nНаправляю "+name.toLowerCase()+".\\nПожалуйста, см. вложенный файл.\\n");}}>📧 Подготовить письмо</button>
+        <button className="download-report" type="button" onClick={()=>{setEmailOpen(!emailOpen);if(!emailSubject)setEmailSubject(name+" на "+today());if(!emailBody)setEmailBody("Коллеги, добрый день!\n\nНаправляю "+name.toLowerCase()+".\nПожалуйста, см. вложенный файл.\n");}}>📧 Подготовить письмо</button>
         {emailOpen && <div className="workspace-form">
           <div className="form-grid">
             <label><span>Почтовый сервис</span><select value={emailService} onChange={e=>setEmailService(e.target.value)}><option>Почтовый клиент по умолчанию</option><option>Gmail</option><option>Outlook Web</option><option>Yandex Mail</option><option>Mail.ru</option></select></label>
