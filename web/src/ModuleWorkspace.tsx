@@ -76,11 +76,11 @@ const notReady: Record<string,string> = {
   issuers:"Нужно вынести текущие запросы к PostgreSQL view в отдельный сервис, сохранив существующую схему подключения.",
 };
 
-function downloadPdf(base64: string, filename: string) {
+function downloadPdf(base64: string, filename: string, mime = "application/pdf") {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
   for (let i=0;i<binary.length;i++) bytes[i] = binary.charCodeAt(i);
-  const url = URL.createObjectURL(new Blob([bytes], {type:"application/pdf"}));
+  const url = URL.createObjectURL(new Blob([bytes], {type:mime}));
   const link = document.createElement("a");
   link.href = url; link.download = filename; link.click();
   URL.revokeObjectURL(url);
@@ -168,7 +168,7 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
     </form> : <div className="empty-state"><div className="empty-icon"><RotateCcw size={22}/></div><h2>Перенос расчётного сценария</h2><p>{notReady[moduleId] ?? "Сценарий будет перенесён на новый backend с сохранением исходной логики."}</p><p>Раздел не подменяет реальные данные демонстрационными значениями.</p></div>}
     {error && <div className="error-panel"><b>Не удалось выполнить запрос</b><span>{error}</span></div>}
     {result && <section className="result-panel"><div className="result-head"><div><b>Результат</b><span>Ответ API · {new Date().toLocaleString("ru-RU")}</span></div><button onClick={()=>setResult(null)} type="button">Очистить</button></div>
-      {result.report_pdf_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.report_pdf_base64, "emission-analysis.pdf")}><Download size={15}/> Скачать PDF-отчёт</button>}{result.excel_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.excel_base64, "bond-date-report.xlsx")}><Download size={15}/> Скачать Excel</button>}{result.csv_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.csv_base64, "market-statistics.csv")}><Download size={15}/> Скачать CSV</button>}
+      {result.report_pdf_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.report_pdf_base64, "emission-analysis.pdf")}><Download size={15}/> Скачать PDF-отчёт</button>}{result.excel_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.excel_base64, "bond-date-report.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}><Download size={15}/> Скачать Excel</button>}{result.csv_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.csv_base64, "market-statistics.csv", "text/csv")}><Download size={15}/> Скачать CSV</button>}
       {tableItems ? <><div className="result-meta">Строк: {result.count ?? tableItems.length}{result.errors?.length? ` · Ошибок: ${result.errors.length}`:""}</div><div className="table-scroll"><table><thead><tr>{columns.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{tableItems.map((row:any,i:number)=><tr key={i}>{columns.map(c=><td key={c}>{row[c]===null||row[c]===undefined?"—":String(row[c])}</td>)}</tr>)}</tbody></table></div></> : <pre className="json-result">{JSON.stringify(Object.fromEntries(Object.entries(result).filter(([k])=>k!=="report_pdf_base64")),null,2)}</pre>}
     </section>}
   </div>;
