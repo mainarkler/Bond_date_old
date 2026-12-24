@@ -15,6 +15,21 @@ const date30 = () => {
 const API = import.meta.env.VITE_API_BASE_URL ?? "";
 
 const fieldSets: Record<string, Field[]> = {
+  "repo": [{key:"isins",label:"ISIN (каждый с новой строки)",type:"textarea",placeholder:"RU000A...",required:true}],
+  "calendar": [{key:"isins",label:"ISIN (каждый с новой строки)",type:"textarea",placeholder:"RU000A...",required:true}],
+  "portfolio": [{key:"raw_text",label:"Позиции: ISIN | количество, каждая с новой строки",type:"textarea",placeholder:"RU000A... | 100",required:true}],
+  "market-statistics": [
+    {key:"identifier",label:"SECID или ISIN",placeholder:"SBER",required:true},
+    {key:"market_kind",label:"Тип рынка",type:"select",defaultValue:"shares"},
+    {key:"date_from",label:"Дата начала",type:"date",defaultValue:date30(),required:true},
+    {key:"date_to",label:"Дата окончания",type:"date",defaultValue:today(),required:true},
+  ],
+  "turnover-export": [
+    {key:"identifiers",label:"SECID / ISIN (по одному на строку)",type:"textarea",placeholder:"SBER, GAZP",required:true},
+    {key:"market_kind",label:"Тип рынка",type:"select",defaultValue:"shares"},
+    {key:"date_from",label:"Дата начала",type:"date",defaultValue:date30(),required:true},
+    {key:"date_to",label:"Дата окончания",type:"date",defaultValue:today(),required:true},
+  ],
   "variation-margin": [
     {key:"trade_name",label:"Название контракта / SECID",placeholder:"Si-3.27 или GOLD-12.26",required:true},
     {key:"quantity",label:"Количество контрактов",type:"number",defaultValue:"1",required:true},
@@ -94,7 +109,18 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
     event.preventDefault(); setBusy(true);setError("");setResult(null);
     try {
       let payload:any;
-      if(moduleId==="variation-margin") {
+      if(moduleId==="repo" || moduleId==="calendar") {
+        const isins=values.isins.split(/[\\s,;]+/).filter(Boolean);
+        payload=await request(moduleId==="repo"?"/api/v1/repo/check":"/api/v1/calendar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({isins})});
+      } else if(moduleId==="portfolio") {
+        payload=await request("/api/v1/portfolio/report",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({raw_text:values.raw_text})});
+      } else if(moduleId==="market-statistics") {
+        const qs="?identifier="+encodeURIComponent(values.identifier)+"&market_kind="+values.market_kind+"&date_from="+values.date_from+"&date_to="+values.date_to;
+        payload=await request("/api/v1/market-statistics"+qs);
+      } else if(moduleId==="turnover-export") {
+        const identifiers=values.identifiers.split(/[\\s,;]+/).filter(Boolean);
+        payload=await request("/api/v1/turnover-export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({identifiers,market_kind:values.market_kind,date_from:values.date_from,date_to:values.date_to})});
+      } else if(moduleId==="variation-margin") {
         payload=await request(`/api/v1/vm?trade_name=${encodeURIComponent(values.trade_name)}&quantity=${encodeURIComponent(values.quantity)}`);
       } else if(moduleId==="bonds-market-change") {
         payload=await request(`/api/v1/bonds-market-change?date_from=${values.date_from}&date_to=${values.date_to}`);
@@ -137,12 +163,12 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
     {canRun ? <form className="workspace-form" onSubmit={submit}>
       <div className="form-head"><div><b>Параметры запроса</b><span>Данные загружаются из действующих сервисов проекта.</span></div><span className="api-chip">LIVE API</span></div>
       {moduleId==="emission-documents" ? <label className="file-drop"><FileUp size={21}/><b>{file?.name ?? "Выберите PDF или DOCX"}</b><span>Максимальный размер — 30 МБ</span><input type="file" accept=".pdf,.docx,application/pdf" onChange={e=>setFile(e.target.files?.[0]??null)}/></label> :
-      <div className="form-grid">{fields.map(f=><label className={f.key==="isins"?"wide-field":""} key={f.key}><span>{f.label}</span>{f.type==="select" ? <select value={values[f.key]??""} onChange={e=>update(f.key,e.target.value)}>{(f.key==="q_mode"?[["linear","Линейное"],["log","Логарифмическое"]]:[["shares","Акции"],["bonds","Облигации"]]).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select> : <input type={f.type??"text"} value={values[f.key]??""} placeholder={f.placeholder} required={f.required} onChange={e=>update(f.key,e.target.value)}/>}</label>)}</div>}
+      <div className="form-grid">{fields.map(f=><label className={f.key==="isins"?"wide-field":""} key={f.key}><span>{f.label}</span>{f.type==="select" ? <select value={values[f.key]??""} onChange={e=>update(f.key,e.target.value)}>{(f.key==="q_mode"?[["linear","Линейное"],["log","Логарифмическое"]]:[["shares","Акции"],["bonds","Облигации"]]).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select> : f.type==="textarea" ? <textarea rows={4} value={values[f.key]??""} placeholder={f.placeholder} required={f.required} onChange={e=>update(f.key,e.target.value)}/> : <input type={f.type??"text"} value={values[f.key]??""} placeholder={f.placeholder} required={f.required} onChange={e=>update(f.key,e.target.value)}/>}</label>)}</div>}
       <div className="form-actions"><span>Расчёты выполняются на сервере; исходные сервисы Python сохраняются.</span><button type="submit" disabled={busy}>{busy?<LoaderCircle className="spin" size={15}/>:<Play size={14}/>} {busy?"Выполняется…":"Выполнить"}</button></div>
     </form> : <div className="empty-state"><div className="empty-icon"><RotateCcw size={22}/></div><h2>Перенос расчётного сценария</h2><p>{notReady[moduleId] ?? "Сценарий будет перенесён на новый backend с сохранением исходной логики."}</p><p>Раздел не подменяет реальные данные демонстрационными значениями.</p></div>}
     {error && <div className="error-panel"><b>Не удалось выполнить запрос</b><span>{error}</span></div>}
     {result && <section className="result-panel"><div className="result-head"><div><b>Результат</b><span>Ответ API · {new Date().toLocaleString("ru-RU")}</span></div><button onClick={()=>setResult(null)} type="button">Очистить</button></div>
-      {result.report_pdf_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.report_pdf_base64, "emission-analysis.pdf")}><Download size={15}/> Скачать PDF-отчёт</button>}
+      {result.report_pdf_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.report_pdf_base64, "emission-analysis.pdf")}><Download size={15}/> Скачать PDF-отчёт</button>}{result.excel_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.excel_base64, "bond-date-report.xlsx")}><Download size={15}/> Скачать Excel</button>}{result.csv_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.csv_base64, "market-statistics.csv")}><Download size={15}/> Скачать CSV</button>}
       {tableItems ? <><div className="result-meta">Строк: {result.count ?? tableItems.length}{result.errors?.length? ` · Ошибок: ${result.errors.length}`:""}</div><div className="table-scroll"><table><thead><tr>{columns.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{tableItems.map((row:any,i:number)=><tr key={i}>{columns.map(c=><td key={c}>{row[c]===null||row[c]===undefined?"—":String(row[c])}</td>)}</tr>)}</tbody></table></div></> : <pre className="json-result">{JSON.stringify(Object.fromEntries(Object.entries(result).filter(([k])=>k!=="report_pdf_base64")),null,2)}</pre>}
     </section>}
   </div>;
