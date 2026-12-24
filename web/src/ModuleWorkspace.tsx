@@ -239,6 +239,27 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
   const columns = tableItems?.length ? Object.keys(tableItems[0]) : [];
   const matrixItems = Array.isArray(result?.matrix) ? result.matrix : [];
   const matrixColumns = matrixItems.length ? Object.keys(matrixItems[0]) : [];
+  const openEmailDraft = () => {
+    const to = parseEmailList(emailTo);
+    const cc = parseEmailList(emailCc);
+    const invalid = [...to.invalid,...cc.invalid];
+    if (invalid.length || !to.valid.length) { setEmailError(invalid.length ? "Некорректные адреса: " + invalid.join(", ") : "Укажите хотя бы одного получателя."); return; }
+    setEmailError("");
+    const params = new URLSearchParams();
+    if (cc.valid.length) params.set("cc",cc.valid.join(";"));
+    params.set("subject",emailSubject); params.set("body",emailBody);
+    let url = "mailto:" + to.valid.join(";") + "?" + params.toString();
+    if (emailService==="Gmail") { params.set("view","cm"); params.set("fs","1"); params.set("to",to.valid.join(",")); params.set("su",emailSubject); params.delete("subject"); url="https://mail.google.com/mail/?"+params.toString(); }
+    else if (emailService==="Outlook Web") { params.set("to",to.valid.join(";")); url="https://outlook.office.com/mail/deeplink/compose?"+params.toString(); }
+    else if (emailService==="Yandex Mail") { params.set("to",to.valid.join(";")); url="https://mail.yandex.ru/compose?"+params.toString(); }
+    else if (emailService==="Mail.ru") { params.set("To",to.valid.join(";")); params.set("Subject",emailSubject); params.set("Body",emailBody); url="https://e.mail.ru/compose/?"+params.toString(); }
+    window.open(url,"_blank","noopener,noreferrer");
+  };
+  const downloadEml = () => {
+    const to = parseEmailList(emailTo); const cc = parseEmailList(emailCc);
+    if (!to.valid.length || to.invalid.length || cc.invalid.length) { setEmailError("Проверьте адреса получателей и CC."); return; }
+    setEmailError(""); downloadEmailDraft(to.valid,cc.valid,emailSubject,emailBody,emailAttachments);
+  };
   const statsItems = Array.isArray(result?.statistics) ? result.statistics : [];
   const totalsItems = Array.isArray(result?.totals_by_security) ? result.totals_by_security : [];
   const portfolioDaily = Array.isArray(result?.portfolio_daily) ? result.portfolio_daily : [];
