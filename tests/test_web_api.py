@@ -158,7 +158,7 @@ def test_emission_document_ai_uses_remote_openai_when_configured(monkeypatch):
             return None
 
         def json(self):
-            return {"choices": [{"message": {"content": "{\\"facts\\":{},\\"analysis\\":{}}"}}]}
+            return {"choices": [{"message": {"content": '{"facts":{},"analysis":{}}'} }]}
 
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setattr(documents.requests, "post", lambda *args, **kwargs: FakeResponse())
