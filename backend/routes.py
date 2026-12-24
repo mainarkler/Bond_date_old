@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
 
 from services.vm_api_service import get_vm_quote
+from services.vm_report_service import build_vm_report
 from services.bond_analytics import fetch_isins, get_bond_schedule, isin_format_valid, isin_checksum_valid, parse_portfolio_entries, build_portfolio_report, dataframe_to_portfolio_excel_bytes, resolve_market_security_profile, load_market_history_values, calculate_turnover_liquidity_stats, load_turnover_components_via_iss, request_get, parse_number
 from services.bonds_market_change import build_bonds_market_change, fetch_traded_bonds
 from services.company_news_analysis import get_company_news_analysis
@@ -62,6 +63,11 @@ class SellStressBatchRequest(BaseModel):
     date_to: date
     q_mode: Literal["linear", "log"] = "log"
     q_points: int = Field(default=200, ge=2, le=1000)
+
+class VmReportRequest(BaseModel):
+    trade_name: str = Field(min_length=1, max_length=80)
+    quantity: int = Field(default=1, ge=0, le=100000000)
+
 
 class IsinBatchRequest(BaseModel):
     isins: list[str] = Field(min_length=1, max_length=500)
@@ -293,6 +299,15 @@ def turnover_export(request: TurnoverExportRequest) -> dict[str, Any]:
         "statistics_csv_base64": base64.b64encode(stats_df.to_csv(index=False).encode("utf-8-sig")).decode("ascii") if not stats_df.empty else "",
     }
 
+
+@router.post("/vm/report")
+def vm_report(request: VmReportRequest) -> dict[str, Any]:
+    try:
+        return jsonable_encoder(build_vm_report(request.trade_name, request.quantity))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Ошибка формирования VM-отчёта: {exc}") from exc
 
 @router.get("/vm")
 def vm_quote(
