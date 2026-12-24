@@ -43,3 +43,11 @@ jobs:
         run: python -c "from backend.main import app; print(app.title)"
       - name: Run API smoke tests
         run: PYTHONPATH=. pytest -q tests/test_web_api.py
+
+  production-image:
+    runs-on: ubuntu-latest
+    needs: [frontend, backend]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Streamlit-free production image
+        run: docker build -f Dockerfile.web -t bond-date-web:test .
