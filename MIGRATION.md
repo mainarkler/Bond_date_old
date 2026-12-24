@@ -14,20 +14,20 @@ Target: replace every Streamlit screen with a React + TypeScript web UI and a Fa
 
 | Existing section | Existing implementation | Migration status |
 |---|---|---|
-| РЕПО-претрейд | `app.py`: ISIN validation, security lookup, bond data and schedule | Not yet extracted into a standalone service |
+| РЕПО-претрейд | `app.py`: ISIN validation, security lookup, bond data and schedule | Core data helpers extracted; FastAPI check endpoint added |
 | Bonds Market Change | `services/bonds_market_change.py` | FastAPI endpoint added |
-| Календарь выплат | `app.py`: `get_bond_schedule`, portfolio upload and calendar report | Not yet extracted |
-| Портфель по ISIN | `app.py`: portfolio resolution, FX conversion, duration and Excel report | Not yet extracted |
+| Календарь выплат | `app.py`: `get_bond_schedule`, portfolio input and calendar report | Schedule API endpoint added; export/presentation still pending |
+| Портфель по ISIN | `app.py`: portfolio resolution, FX conversion, duration and Excel report | Core calculation and Excel/CSV API exports added; email draft still pending |
 | Вариационная маржа | `services/vm_api_service.py` | FastAPI quote endpoint added |
 | Sell Stress | `sell_stress.py`, `sell_stress_ui/service.py`, `sell_stress_ui/data.py` | Share calculation endpoint added; bond and batch/report flows remain |
 | Состав индексов | `sell_stress_ui/data.py`, `index_analytics.py` | Historical ISIN membership endpoint added; complete matrix/export UI remains |
 | MOEX turnover | `services/moex_turnover.py` | Aggregate turnover endpoint added |
-| Выгрузка оборотов | `app.py`: turnover components and report/export UI | Not yet extracted |
-| Статистика рынка | `app.py`: market history, charts and XLSX/CSV | Not yet extracted |
+| Выгрузка оборотов | `app.py`: turnover components and report/export UI | Multi-instrument API and Excel export added; remaining UI options pending |
+| Статистика рынка | `app.py`: market history, charts and XLSX/CSV | History API and XLSX/CSV exports added; charts pending |
 | Новости MOEX | `services/news_service.py` | Latest/date/ISIN endpoints added |
 | AI-анализ компании | `services/company_news_analysis.py`, `signal_service.py`, `fundamental_engine.py` | Analysis, signal and fundamental endpoints added |
 | Эмиссионные документы | `services/emission_documents.py` | PDF/DOCX upload, OCR, analysis and PDF report endpoint added |
-| Эмитенты облигаций | `api/streamlit_app.py`: PostgreSQL market view | Not yet extracted; DB schema and data are to remain unchanged |
+| Отдельная панель эмитентов | `api/streamlit_app.py`: PostgreSQL market view | Out of scope per earlier instruction; existing PostgreSQL panel/code remains untouched |
 
 ## Current branch foundation
 
