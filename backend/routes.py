@@ -7,6 +7,7 @@ from datetime import date, datetime
 from typing import Any, Literal
 
 import pandas as pd
+import requests
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
@@ -298,6 +299,53 @@ def turnover_export(request: TurnoverExportRequest) -> dict[str, Any]:
         "csv_base64": base64.b64encode(combined.to_csv(index=False).encode("utf-8-sig")).decode("ascii") if not combined.empty else "",
         "statistics_csv_base64": base64.b64encode(stats_df.to_csv(index=False).encode("utf-8-sig")).decode("ascii") if not stats_df.empty else "",
     }
+
+
+@router.get("/diagnostics/moex")
+def diagnose_moex_connection() -> dict[str, Any]:
+    """Check outbound connectivity from this Render instance to public MOEX ISS."""
+    url = "https://iss.moex.com/iss/engines/futures/markets/forts/securities.json"
+    try:
+        response = requests.get(
+            url,
+            params={"iss.meta": "off", "iss.only": "securities", "securities.columns": "SECID"},
+            timeout=(5, 8),
+            headers={"User-Agent": "BondDate-Connectivity-Check/1.0"},
+        )
+        response.raise_for_status()
+        payload = response.json()
+        rows = payload.get("securities", {}).get("data", [])
+        return {
+            "ok": True,
+            "service": "MOEX ISS",
+            "http_status": response.status_code,
+            "contracts_received": len(rows),
+            "message": "Render успешно получил ответ от MOEX ISS.",
+        }
+    except requests.exceptions.ConnectTimeout:
+        return {
+            "ok": False, "service": "MOEX ISS",
+            "error_type": "ConnectTimeout",
+            "message": "Render не смог установить соединение с iss.moex.com за 5 секунд.",
+        }
+    except requests.exceptions.ReadTimeout:
+        return {
+            "ok": False, "service": "MOEX ISS",
+            "error_type": "ReadTimeout",
+            "message": "MOEX принял соединение, но не ответил за 8 секунд.",
+        }
+    except requests.RequestException as exc:
+        return {
+            "ok": False, "service": "MOEX ISS",
+            "error_type": type(exc).__name__,
+            "message": str(exc)[:500],
+        }
+    except (ValueError, KeyError, TypeError) as exc:
+        return {
+            "ok": False, "service": "MOEX ISS",
+            "error_type": type(exc).__name__,
+            "message": f"Ответ MOEX получен, но не удалось разобрать JSON: {exc}",
+        }
 
 
 @router.post("/vm/report")
