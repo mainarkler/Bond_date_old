@@ -1,0 +1,29 @@
+# Build the React frontend, then serve it and FastAPI from one Streamlit-free image.
+FROM node:20-bookworm-slim AS frontend-build
+WORKDIR /src/web
+COPY web/package.json ./
+RUN npm install
+COPY web/ ./
+RUN npm run build
+
+FROM python:3.11-slim
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONPATH=/app
+
+WORKDIR /app
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-rus \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements-web.txt ./requirements-web.txt
+RUN python -m pip install --upgrade pip \
+    && python -m pip install -r requirements-web.txt
+
+COPY . .
+COPY --from=frontend-build /src/web/dist /app/web/dist
+
+EXPOSE 10000
+CMD ["sh", "-c", "uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-10000}"]
