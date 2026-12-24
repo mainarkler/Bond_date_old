@@ -35,7 +35,7 @@ class SellStressRequestModel(BaseModel):
     market_kind: Literal["shares", "bonds"] = "shares"
     isin: str = Field(default="", max_length=12)
     secid: str = Field(min_length=1, max_length=32)
-    q_max: float = Field(gt=0, le=100)
+    q_max: float = Field(gt=0)
     c_value: float = Field(gt=0, le=1)
     date_from: date
     date_to: date
