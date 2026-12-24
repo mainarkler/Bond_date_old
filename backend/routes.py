@@ -11,6 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
 
 from services.vm_api_service import get_vm_quote
+from services.bond_analytics import fetch_isins, get_bond_schedule, isin_format_valid, isin_checksum_valid, parse_portfolio_entries, build_portfolio_report, dataframe_to_portfolio_excel_bytes
 from services.bonds_market_change import build_bonds_market_change, fetch_traded_bonds
 from services.company_news_analysis import get_company_news_analysis
 from services.fundamental_engine import analyze_company_fundamentals
@@ -37,11 +38,58 @@ class SellStressShareRequest(BaseModel):
     q_mode: Literal["linear", "log"] = "linear"
 
 
+class IsinBatchRequest(BaseModel):
+    isins: list[str] = Field(min_length=1, max_length=500)
+
+
+class PortfolioReportRequest(BaseModel):
+    raw_text: str = Field(min_length=1, max_length=100_000)
+
+
 class IndexHistoryRequest(BaseModel):
     isins: list[str] = Field(min_length=1, max_length=500)
     as_of_date: date
     index_codes: list[str] = Field(default_factory=lambda: ["IMOEX", "RTS"], max_length=20)
 
+
+@router.post("/repo/check")
+def repo_check(request: IsinBatchRequest) -> dict[str, Any]:
+    normalized = [value.strip().upper() for value in request.isins if value.strip()]
+    valid = [value for value in normalized if isin_format_valid(value) and isin_checksum_valid(value)]
+    invalid = [value for value in normalized if value not in valid]
+    rows = fetch_isins(valid, show_progress=False) if valid else []
+    return {"items": jsonable_encoder(rows), "count": len(rows), "invalid_isins": invalid}
+
+@router.post("/calendar")
+def payment_calendar(request: IsinBatchRequest) -> dict[str, Any]:
+    normalized = list(dict.fromkeys(value.strip().upper() for value in request.isins if value.strip()))
+    invalid = [value for value in normalized if not isin_format_valid(value) or not isin_checksum_valid(value)]
+    items, errors = [], []
+    for isin in normalized:
+        if isin in invalid: continue
+        try: items.append(get_bond_schedule(isin))
+        except Exception as exc: errors.append({"isin": isin, "error": str(exc)})
+    return {"items": jsonable_encoder(items), "count": len(items), "invalid_isins": invalid, "errors": errors}
+
+@router.post("/portfolio/report")
+def portfolio_report(request: PortfolioReportRequest) -> dict[str, Any]:
+    entries, invalid_rows = parse_portfolio_entries(request.raw_text)
+    if not entries: raise HTTPException(status_code=422, detail={"message": "Нет корректных строк портфеля.", "invalid_rows": invalid_rows})
+    try:
+        details, reports, errors = build_portfolio_report(entries)
+        excel = dataframe_to_portfolio_excel_bytes(details, reports)
+        safe_details = details.astype(object).where(pd.notna(details), None)
+        safe_reports = {key: value.astype(object).where(pd.notna(value), None).to_dict('records') for key, value in reports.items()}
+        return {
+            "items": jsonable_encoder(safe_details.to_dict("records")),
+            "reports": jsonable_encoder(safe_reports),
+            "count": len(details),
+            "invalid_rows": invalid_rows,
+            "errors": errors,
+            "excel_base64": base64.b64encode(excel).decode("ascii"),
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Ошибка расчёта портфеля: {exc}") from exc
 
 @router.get("/vm")
 def vm_quote(
