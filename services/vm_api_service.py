@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 import xml.etree.ElementTree as ET
 from datetime import datetime
@@ -13,8 +14,8 @@ import requests
 MOEX_ISS_BASE_URL = "https://iss.moex.com/iss"
 MOEX_SECURITIES_PATH = "/engines/futures/markets/forts/securities.xml"
 MOEX_SECURITY_PATH = "/engines/futures/markets/forts/securities/{secid}.json"
-MOEX_PROXY_URL = __import__("os").environ.get("MOEX_PROXY_URL", "").strip().rstrip("/")
-MOEX_PROXY_TOKEN = __import__("os").environ.get("MOEX_PROXY_TOKEN", "").strip()
+MOEX_PROXY_URL = os.environ.get("MOEX_PROXY_URL", "").strip().rstrip("/")
+MOEX_PROXY_TOKEN = os.environ.get("MOEX_PROXY_TOKEN", "").strip()
 REQUEST_TIMEOUT = 20
 
 
