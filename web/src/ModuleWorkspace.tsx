@@ -287,6 +287,7 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
   return <div className="content module-view">
     <div className="eyebrow">WORKSPACE / {moduleId.toUpperCase()}</div>
     <h1>{name}</h1><p className="module-description">{description}</p>
+    {moduleId==="moex-news" && result?.items?.length>0 && <div className="news-list">{result.items.map((item:any,i:number)=><article className="news-card" key={i}><a href={item.url||item.link||"#"} target="_blank" rel="noreferrer"><b>{item.title||item.headline||"Новость MOEX"}</b></a><p>{item.published_at||item.date||item.time||""} · {item.source||"MOEX"}</p>{item.summary&&<p>{item.summary}</p>}</article>)}</div>}
     {moduleId==="variation-margin" && result?.daily_chart_base64 && <div className="chart-card"><b>Gold Daily Close (6M) — USD per gram</b><img className="vm-chart" src={"data:image/png;base64,"+result.daily_chart_base64} alt="Gold daily price"/></div>}
     {moduleId==="variation-margin" && result?.intraday_chart_base64 && <div className="chart-card"><b>Gold Intraday — USD per gram</b><img className="vm-chart" src={"data:image/png;base64,"+result.intraday_chart_base64} alt="Gold intraday price"/></div>}
     {moduleId==="variation-margin" && result?.var_table && <><h3>Value at Risk (VaR)</h3><pre className="json-result">{JSON.stringify(result.var_table,null,2)}</pre></>}
