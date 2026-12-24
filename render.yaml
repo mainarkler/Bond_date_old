@@ -1,5 +1,4 @@
 services:
-  # Main application: React + FastAPI, with no Streamlit runtime.
   - type: web
     name: bond-date-web
     runtime: docker
@@ -8,24 +7,3 @@ services:
     dockerContext: .
     healthCheckPath: /api/v1/health
     autoDeploy: true
-
-  # Separate legacy issuer dashboard. PostgreSQL access remains isolated here.
-  - type: web
-    name: bond-date-issuer-panel
-    runtime: docker
-    plan: free
-    dockerfilePath: ./Dockerfile.issuer-panel
-    dockerContext: .
-    healthCheckPath: /_stcore/health
-    autoDeploy: true
-    envVars:
-      - key: DB_HOST
-        sync: false
-      - key: DB_PORT
-        sync: false
-      - key: DB_NAME
-        sync: false
-      - key: DB_USER
-        sync: false
-      - key: DB_PASSWORD
-        sync: false
