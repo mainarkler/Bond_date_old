@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import ModuleWorkspace from "./ModuleWorkspace";
 import {
   Activity, ArrowDownRight, ArrowUpRight, BarChart3, Bell, BriefcaseBusiness,
   CalendarDays, ChevronDown, CircleHelp, FileSpreadsheet, FileText, Gauge,
