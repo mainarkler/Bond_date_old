@@ -6,6 +6,7 @@ import base64
 import re
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from decimal import Decimal, ROUND_HALF_UP
 from io import BytesIO
 
@@ -105,9 +106,33 @@ def _news_items() -> tuple[list[dict], str | None]:
             if published < cutoff.to_pydatetime():
                 continue
             prepared.append({"title": item.title, "url": item.url, "published_at": published.isoformat(), "source": item.source or "TradingView"})
-        return prepared, None
+        if prepared:
+            return prepared, None
     except Exception as exc:
-        return [], str(exc)
+        tradingview_error = str(exc)
+    else:
+        tradingview_error = "TradingView не вернул свежие новости."
+    try:
+        response = requests.get("https://news.google.com/rss/search", params={"q":"XAUUSD OR Gold spot OR Gold price","hl":"en-US","gl":"US","ceid":"US:en"}, headers={"User-Agent":"Mozilla/5.0"}, timeout=15)
+        response.raise_for_status()
+        root = ET.fromstring(response.text)
+        cutoff = datetime.now(timezone.utc) - pd.Timedelta(days=1)
+        fallback = []
+        for node in root.findall(".//item"):
+            title = (node.findtext("title") or "").strip()
+            url = (node.findtext("link") or "").strip()
+            published_raw = (node.findtext("pubDate") or "").strip()
+            if not title or not url: continue
+            try:
+                published = parsedate_to_datetime(published_raw)
+                if published.tzinfo is None: published = published.replace(tzinfo=timezone.utc)
+                published = published.astimezone(timezone.utc)
+            except Exception:
+                continue
+            if published >= cutoff: fallback.append({"title":title,"url":url,"published_at":published.isoformat(),"source":"Google News"})
+        return fallback, tradingview_error if not fallback else None
+    except Exception as exc:
+        return [], f"{tradingview_error}; Google News: {exc}"
 
 
 def _translate_ru(value: str) -> str:
