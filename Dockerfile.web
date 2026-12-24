@@ -23,6 +23,8 @@ RUN python -m pip install --upgrade pip \
     && python -m pip install -r requirements-web.txt
 
 COPY . .
+# These files are present in the shared build context only for the isolated issuer image.
+RUN rm -f /app/api/streamlit_app.py /app/requirements-codespaces.txt
 COPY --from=frontend-build /src/web/dist /app/web/dist
 
 EXPOSE 10000
