@@ -31,11 +31,21 @@ Target: replace every Streamlit screen with a React + TypeScript web UI and a Fa
 
 ## Recent migration work (2026-12-24)
 
-- Extracted the bond, portfolio, historical-index, and Sell Stress calculation paths into Streamlit-independent services.\n- Added batch Sell Stress for shares and bonds, per-instrument Q, all-index share runs, free-float prefetch, metadata exports and HTML report output.\n- Added coupon calendar cash-flow matrix, multi-instrument MOEX turnover dashboard, optional ADTV/MDTV calculations, and additional CSV/XLSX exports.\n- Added the original keyword-based Russian news aggregation workflow with configurable depth and summary variants.\n- Restored the REPO upload / duration / cutoff workflow and the full VM report path, including gold VaR, XAUUSD news, charts and PDF/XLSX/CSV output.\n- Added a reusable email draft composer with EML attachments for generated reports.\n- Added `requirements-web.txt`, which excludes Streamlit, and a production `Dockerfile.web` that builds React and serves it from FastAPI.\n- Updated the migration branch Render Blueprint to use the React + FastAPI container. The default `main` branch and its legacy deployment configuration remain unchanged.\n\n## Current branch foundation
+- Extracted the bond, portfolio, historical-index, and Sell Stress calculation paths into Streamlit-independent services.
+- Added batch Sell Stress for shares and bonds, per-instrument Q, all-index share runs, free-float prefetch, metadata exports and HTML report output.
+- Added coupon calendar cash-flow matrix, multi-instrument MOEX turnover dashboard, optional ADTV/MDTV calculations, and additional CSV/XLSX exports.
+- Added the original keyword-based Russian news aggregation workflow with configurable depth and summary variants.
+- Restored the REPO upload / duration / cutoff workflow and the full VM report path, including gold VaR, XAUUSD news, charts and PDF/XLSX/CSV output.
+- Added a reusable email draft composer with EML attachments for generated reports.
+- Added `requirements-web.txt`, which excludes Streamlit, and a production `Dockerfile.web` that builds React and serves it from FastAPI.
+- Updated the migration branch Render Blueprint to use the React + FastAPI container. The default `main` branch and its legacy deployment configuration remain unchanged.
+
+## Current branch foundation
 
 - `web/`: React 18, TypeScript, Vite, responsive dark financial workspace.
 - `backend/main.py`: FastAPI application and API catalogue.
-- `backend/routes.py`: API adapters around the extracted Python analytics services.\n- `requirements-web.txt` and `Dockerfile.web`: production runtime without Streamlit. Legacy Streamlit entry-point files remain in Git for regression comparison but are excluded from the production Docker image via `.dockerignore`.
+- `backend/routes.py`: API adapters around the extracted Python analytics services.
+- `requirements-web.txt` and `Dockerfile.web`: production runtime without Streamlit. Legacy Streamlit entry-point files remain in Git for regression comparison but are excluded from the production Docker image via `.dockerignore`.
 - `tests/test_web_api.py`: health, API catalogue, route contracts, REPO cutoff behavior and VM PDF/VaR smoke checks.
 
 ## Local development
