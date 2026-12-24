@@ -94,6 +94,7 @@ def portfolio_report(request: PortfolioReportRequest) -> dict[str, Any]:
             "invalid_rows": invalid_rows,
             "errors": errors,
             "excel_base64": base64.b64encode(excel).decode("ascii"),
+            "csv_base64": base64.b64encode(details.to_csv(index=False).encode("utf-8-sig")).decode("ascii"),
         }
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Ошибка расчёта портфеля: {exc}") from exc
