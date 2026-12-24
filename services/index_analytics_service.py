@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 from datetime import datetime
+from functools import lru_cache
 from typing import Iterable, List, Optional, Set, Tuple
 
 import pandas as pd
 
+@lru_cache(maxsize=4096)
 def ticker_to_isin_cached(ticker: str, request_get) -> Optional[str]:
     secid = str(ticker).strip().upper()
     if not secid:
@@ -114,6 +116,7 @@ def _extract_total_and_pagesize(cursor_df: pd.DataFrame, fetched_count: int) -> 
     return max(total, fetched_count), max(pagesize, 1)
 
 
+@lru_cache(maxsize=256)
 def _fetch_index_snapshot(index_name: str, date_str: str, request_get) -> Tuple[pd.DataFrame, Optional[pd.Timestamp]]:
     url = (
         "https://iss.moex.com/iss/statistics/engines/stock/markets/index/analytics/"
