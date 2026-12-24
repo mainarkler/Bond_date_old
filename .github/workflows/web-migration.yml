@@ -42,4 +42,4 @@ jobs:
       - name: Check backend imports
         run: python -c "from backend.main import app; print(app.title)"
       - name: Run API smoke tests
-        run: pytest -q tests/test_web_api.py
+        run: PYTHONPATH=. pytest -q tests/test_web_api.py
