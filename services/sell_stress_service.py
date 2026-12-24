@@ -68,7 +68,7 @@ def calculate_sell_stress(
         )
         result = result.copy()
         result["DrawdownPct"] = result["DeltaP"] * 100.0
-        result["PriceAfterSell"] = float(meta["Close"]) * (1.0 - result["DeltaP"])
+        result["PriceAfterSell"] = 100.0 * (1.0 - result["DeltaP"])
     else:
         result, meta = engine.calculate_bond_delta_p(
             request_get=request_get,
