@@ -29,6 +29,8 @@ const fieldSets: Record<string, Field[]> = {
     {key:"market_kind",label:"Тип рынка",type:"select",defaultValue:"shares"},
     {key:"date_from",label:"Дата начала",type:"date",defaultValue:date30(),required:true},
     {key:"date_to",label:"Дата окончания",type:"date",defaultValue:today(),required:true},
+    {key:"include_ndm",label:"Показывать SPEQ / NDM",type:"select",defaultValue:"yes"},
+    {key:"include_liquidity_stats",label:"Рассчитать ADTV / MDTV",type:"select",defaultValue:"no"},
   ],
   "variation-margin": [
     {key:"trade_name",label:"Название контракта / SECID",placeholder:"Si-3.27 или GOLD-12.26",required:true},
