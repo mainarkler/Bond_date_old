@@ -40,7 +40,7 @@ jobs:
           python -m pip install -r requirements-web.txt
           python -m pip install pytest
       - name: Check backend imports
-        run: python -c "from backend.main import app; print(app.title)"
+        run: python -c "import sys; from backend.main import app; assert \"streamlit\" not in sys.modules; print(app.title)"
       - name: Run API smoke tests
         run: PYTHONPATH=. pytest -q tests/test_web_api.py
 
