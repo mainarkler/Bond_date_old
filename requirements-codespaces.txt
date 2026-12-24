@@ -1,0 +1,28 @@
+# Dependencies for the GitHub Codespaces runtime.
+# llama-cpp-python is intentionally omitted: it is imported lazily only when
+# local LLM document analysis is explicitly requested, and compiling it during
+# Codespaces setup would make first startup unnecessarily slow.
+streamlit
+fastapi
+uvicorn
+pandas
+requests
+certifi>=2024.2.2
+openpyxl
+httpx
+matplotlib
+numpy
+yfinance
+scipy
+beautifulsoup4
+psycopg2-binary
+redis
+pypdf
+python-docx
+pymupdf
+pytesseract
+Pillow
+tiktoken
+reportlab
+huggingface_hub>=0.30.0
+psutil>=6.0.0
