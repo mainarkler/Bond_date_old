@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
 
 from services.vm_api_service import get_vm_quote
-from services.bond_analytics import fetch_isins, get_bond_schedule, isin_format_valid, isin_checksum_valid, parse_portfolio_entries, build_portfolio_report, dataframe_to_portfolio_excel_bytes, resolve_market_security_profile, load_market_history_values, calculate_turnover_liquidity_stats, load_turnover_components_via_iss
+from services.bond_analytics import fetch_isins, get_bond_schedule, isin_format_valid, isin_checksum_valid, parse_portfolio_entries, build_portfolio_report, dataframe_to_portfolio_excel_bytes, resolve_market_security_profile, load_market_history_values, calculate_turnover_liquidity_stats, load_turnover_components_via_iss, request_get
 from services.bonds_market_change import build_bonds_market_change, fetch_traded_bonds
 from services.company_news_analysis import get_company_news_analysis
 from services.fundamental_engine import analyze_company_fundamentals
@@ -19,7 +19,8 @@ from services.signal_service import get_investment_signal
 from services.news_service import NewsServiceError, get_news, get_news_by_date, get_news_by_isin
 from services.emission_documents import extract_document, analyze_document, build_analysis_report
 from services.moex_turnover import MoexTurnoverClient
-from sell_stress_ui.service import SellStressRequest, calculate_price_impact
+from services.sell_stress_service import calculate_sell_stress
+from services.index_analytics_service import fetch_index_weights
 from sell_stress_ui.data import fetch_historical_index_memberships_for_isins
 
 router = APIRouter(prefix="/api/v1")
@@ -29,13 +30,16 @@ class CompanyQuery(BaseModel):
     query: str = Field(min_length=1, max_length=120)
 
 
-class SellStressShareRequest(BaseModel):
-    isin: str = Field(min_length=12, max_length=12)
+class SellStressRequestModel(BaseModel):
+    market_kind: Literal["shares", "bonds"] = "shares"
+    isin: str = Field(default="", max_length=12)
     secid: str = Field(min_length=1, max_length=32)
-    volume: float = Field(gt=0)
-    c_value: float = Field(gt=0)
+    q_max: float = Field(gt=0, le=100)
+    c_value: float = Field(gt=0, le=1)
     date_from: date
-    q_mode: Literal["linear", "log"] = "linear"
+    date_to: date
+    q_mode: Literal["linear", "log"] = "log"
+    q_points: int = Field(default=100, ge=2, le=1000)
 
 
 class IsinBatchRequest(BaseModel):
@@ -54,6 +58,15 @@ class TurnoverExportRequest(BaseModel):
 
 
 class IndexHistoryRequest(BaseModel):
+    isins: list[str] = Field(min_length=1, max_length=500)
+    as_of_date: date
+    index_codes: list[str] = Field(default_factory=lambda: ["IMOEX", "RTSI"], max_length=20)
+
+class IndexAnalyticsRequest(BaseModel):
+    index_codes: list[str] = Field(default_factory=lambda: ["IMOEX", "RTSI"], min_length=1, max_length=20)
+    date_from: date
+    date_to: date
+    requested_dates: list[date] | None = Field(default=None, max_length=100)
     isins: list[str] = Field(min_length=1, max_length=500)
     as_of_date: date
     index_codes: list[str] = Field(default_factory=lambda: ["IMOEX", "RTS"], max_length=20)
@@ -217,28 +230,25 @@ async def company_fundamental(request: CompanyQuery) -> dict[str, Any]:
     return await analyze_company_fundamentals(request.query)
 
 
-@router.post("/sell-stress/share")
-def sell_stress_share(request: SellStressShareRequest) -> dict[str, Any]:
+@router.post("/sell-stress/calculate")
+def sell_stress_calculate(request: SellStressRequestModel) -> dict[str, Any]:
     try:
-        result, meta = calculate_price_impact(SellStressRequest(
-            isin=request.isin.upper(),
-            secid=request.secid.upper(),
-            volume=request.volume,
-            c_value=request.c_value,
-            date_from=request.date_from.isoformat(),
-            q_mode=request.q_mode,
-        ))
+        result, meta = calculate_sell_stress(
+            market_kind=request.market_kind, isin=request.isin, secid=request.secid,
+            q_max=request.q_max, c_value=request.c_value,
+            date_from=request.date_from.isoformat(), date_to=request.date_to.isoformat(),
+            q_mode=request.q_mode, q_points=request.q_points,
+        )
+        safe = result.astype(object).where(pd.notna(result), None)
         return {
-            "meta": jsonable_encoder(meta),
-            "items": jsonable_encoder(result.where(pd.notna(result), None).to_dict("records")),
-            "count": len(result),
+            "market_kind": request.market_kind, "meta": jsonable_encoder(meta),
+            "items": jsonable_encoder(safe.to_dict("records")), "count": len(result),
+            "csv_base64": base64.b64encode(result.to_csv(index=False).encode("utf-8-sig")).decode("ascii"),
         }
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Ошибка расчёта Sell Stress: {exc}") from exc
-
-
 @router.get("/moex-turnover/{secid}")
 def moex_turnover(
     secid: str,
@@ -256,6 +266,38 @@ def moex_turnover(
         raise HTTPException(status_code=502, detail=f"Ошибка загрузки оборота MOEX: {exc}") from exc
 
 
+@router.post("/index-analytics/matrix")
+def index_analytics_matrix(request: IndexAnalyticsRequest) -> dict[str, Any]:
+    if request.date_from > request.date_to:
+        raise HTTPException(status_code=422, detail="Дата начала периода позже даты окончания.")
+    try:
+        frames, errors = [], []
+        dates = [value.isoformat() for value in request.requested_dates] if request.requested_dates else None
+        for code in dict.fromkeys(value.strip().upper() for value in request.index_codes if value.strip()):
+            try:
+                frame = fetch_index_weights(request_get, code, request.date_from.isoformat(), request.date_to.isoformat(), dates)
+                if not frame.empty: frame["Index"] = code; frames.append(frame)
+            except Exception as exc: errors.append({"index": code, "error": str(exc)})
+        combined = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=["Date", "ISIN", "Tiker", "Weight", "Index"])
+        safe = combined.astype(object).where(pd.notna(combined), None)
+        matrix = combined.pivot_table(index=["ISIN", "Tiker"], columns=["Date", "Index"], values="Weight", aggfunc="last").reset_index() if not combined.empty else pd.DataFrame()
+        output = BytesIO()
+        with pd.ExcelWriter(output, engine="openpyxl") as writer:
+            combined.to_excel(writer, index=False, sheet_name="История состава")
+            matrix.to_excel(writer, index=False, sheet_name="Матрица весов")
+        matrix_safe = matrix.astype(object).where(pd.notna(matrix), None) if not matrix.empty else matrix
+        return {
+            "items": jsonable_encoder(safe.to_dict("records")),
+            "matrix": jsonable_encoder(matrix_safe.to_dict("records")) if not matrix_safe.empty else [],
+            "count": len(combined),
+            "dates": sorted({str(value) for value in combined["Date"].dropna().tolist()}) if not combined.empty else [],
+            "errors": errors,
+            "excel_base64": base64.b64encode(output.getvalue()).decode("ascii"),
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Ошибка построения матрицы индексов: {exc}") from exc
 @router.post("/index-membership/history")
 def index_membership_history(request: IndexHistoryRequest) -> dict[str, Any]:
     try:
