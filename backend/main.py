@@ -4,7 +4,7 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -77,6 +77,8 @@ if WEB_DIST.is_dir():
 
     @app.get("/{full_path:path}", include_in_schema=False)
     def web_spa_fallback(full_path: str):
+        if full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="API endpoint not found.")
         requested = (WEB_DIST / full_path).resolve()
         if requested.is_relative_to(WEB_DIST.resolve()) and requested.is_file():
             return FileResponse(requested)
