@@ -11,6 +11,10 @@ import re
 import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
+from copy import deepcopy
+from functools import wraps
+from threading import RLock
+from cachetools import TTLCache, cached
 from decimal import Decimal, ROUND_HALF_UP
 from io import BytesIO, StringIO
 from pathlib import Path
@@ -22,6 +26,20 @@ import requests
 import sitecustomize  # noqa: F401 - configure verified Requests CA bundle
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
+
+
+def _ttl_cache(ttl_seconds: int, maxsize: int = 128):
+    cache = TTLCache(maxsize=maxsize, ttl=ttl_seconds)
+    lock = RLock()
+    def decorate(func):
+        @cached(cache=cache, lock=lock)
+        def cached_call(*args, **kwargs):
+            return func(*args, **kwargs)
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            return deepcopy(cached_call(*args, **kwargs))
+        return wrapper
+    return decorate
 
 def build_http_session():
     session = requests.Session()
@@ -735,6 +753,7 @@ def extract_secid_shortname(row):
     return "", ""
 
 
+@_ttl_cache(3600, maxsize=4)
 def fetch_forts_securities():
     url = "https://iss.moex.com/iss/engines/futures/markets/forts/securities.xml"
     params = {
@@ -756,6 +775,7 @@ def fetch_forts_securities():
     return rows
 
 
+@_ttl_cache(3600, maxsize=4)
 def fetch_forts_secid_map():
     rows = fetch_forts_securities()
     mapping = {}
@@ -781,6 +801,7 @@ def money_decimal(value: Decimal) -> Decimal:
     return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+@_ttl_cache(3600, maxsize=2)
 def get_usd_rub_cb_today():
     url = "https://www.cbr.ru/scripts/XML_daily.asp"
     r = requests.get(url, timeout=10)
@@ -989,6 +1010,7 @@ def isin_checksum_valid(isin: str) -> bool:
 # ---------------------------
 # Load TQOB/TQCB board XML caches (for fallback)
 # ---------------------------
+@_ttl_cache(3600, maxsize=8)
 def fetch_board_xml(board: str):
     url = (
         "https://iss.moex.com/iss/engines/stock/markets/bonds/boards/"
@@ -1028,6 +1050,7 @@ def _get_board_maps():
 # ---------------------------
 # Fetch emitter & secid (with caching)
 # ---------------------------
+@_ttl_cache(3600, maxsize=4096)
 def fetch_emitter_and_secid(isin: str):
     isin = str(isin).strip().upper()
     if not isin:
@@ -1085,6 +1108,7 @@ def fetch_emitter_and_secid(isin: str):
 # ---------------------------
 # Core: get bond data per ISIN
 # ---------------------------
+@_ttl_cache(3600, maxsize=4096)
 def get_bond_data(isin: str):
     isin = str(isin).strip().upper()
     try:
@@ -1340,6 +1364,7 @@ def get_bond_data(isin: str):
 # ---------------------------
 # Calendar helpers
 # ---------------------------
+@_ttl_cache(3600, maxsize=4096)
 def get_bond_schedule(isin: str):
     isin = str(isin).strip().upper()
     emitter_id, secid = fetch_emitter_and_secid(isin)
@@ -1564,6 +1589,7 @@ def _portfolio_emitent_id(row: dict) -> str:
     return _first_present_text(row, ("EMITTER_ID", "EMITTERID", "EMITENT_ID", "EMITENTID"))
 
 
+@_ttl_cache(3600, maxsize=2)
 def fetch_portfolio_p_issuer_map() -> dict[str, str]:
     csv_path = Path(__file__).resolve().parent.parent / "Pifagr_name_with_emitter.csv"
     try:
@@ -1616,6 +1642,7 @@ def _normalize_portfolio_currency(currency: str) -> str:
     return currency_aliases.get(normalized, normalized)
 
 
+@_ttl_cache(3600, maxsize=2)
 def fetch_cbr_currency_rates() -> dict[str, float]:
     rates = {"RUB": 1.0, "RUR": 1.0, "SUR": 1.0}
     response = request_get("https://www.cbr.ru/scripts/XML_daily.asp", timeout=30)
@@ -1663,6 +1690,7 @@ def _portfolio_rows_to_dicts(payload: dict, block_name: str) -> list[dict]:
     return [dict(zip(columns, row)) for row in rows]
 
 
+@_ttl_cache(900, maxsize=4096)
 def fetch_portfolio_security_boards(secid: str) -> list[dict]:
     secid = str(secid).strip().upper()
     if not secid:
@@ -1731,6 +1759,7 @@ def _portfolio_candidate_rank(row: dict, requested_isin: str) -> tuple[int, int,
     return (0 if is_exact_isin else 1, instrument_rank, str(row.get("SECID", "")))
 
 
+@_ttl_cache(900, maxsize=4096)
 def resolve_portfolio_instrument(isin: str) -> dict:
     isin = str(isin).strip().upper()
     raw_candidates: list[dict] = []
@@ -1820,6 +1849,7 @@ def _portfolio_security_payloads(secid: str, market: str, board: str = "") -> li
     return payloads
 
 
+@_ttl_cache(300, maxsize=4096)
 def fetch_portfolio_market_snapshot(isin: str) -> dict:
     profile = resolve_portfolio_instrument(isin)
     secid = profile.get("SECID")

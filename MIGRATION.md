@@ -7,41 +7,55 @@ Target: replace every Streamlit screen with a React + TypeScript web UI and a Fa
 - Preserve the existing calculation methodology, source endpoints, filters, date semantics, export formats, and user-visible outputs.
 - Do not delete or rewrite the legacy Streamlit entry point until each scenario has a replacement and a regression check.
 - Do not replace live market data with fixtures or hard-coded sample values.
-- Keep PostgreSQL schema and existing data intact; move only the UI-facing queries into a backend service when the issuer panel is migrated.
+- Keep PostgreSQL schema, data and existing connection code intact. The separate PostgreSQL-dependent issuer panel is outside this migration, as previously requested.
 - Run the new site alongside the legacy app during verification. Switch the Render entry point only after the acceptance checklist passes.
 
 ## Feature inventory
 
 | Existing section | Existing implementation | Migration status |
 |---|---|---|
-| РЕПО-претрейд | `app.py`: ISIN validation, security lookup, bond data and schedule | Core data helpers extracted; FastAPI check endpoint added |
-| Bonds Market Change | `services/bonds_market_change.py` | FastAPI endpoint added |
-| Календарь выплат | `app.py`: `get_bond_schedule`, portfolio input and calendar report | Schedule API endpoint added; export/presentation still pending |
-| Портфель по ISIN | `app.py`: portfolio resolution, FX conversion, duration and Excel report | Core calculation and Excel/CSV API exports added; email draft still pending |
-| Вариационная маржа | `services/vm_api_service.py` | FastAPI quote endpoint added |
-| Sell Stress | `sell_stress.py`, `sell_stress_ui/service.py`, `sell_stress_ui/data.py` | Share calculation endpoint added; bond and batch/report flows remain |
-| Состав индексов | `sell_stress_ui/data.py`, `index_analytics.py` | Historical ISIN membership endpoint added; complete matrix/export UI remains |
-| MOEX turnover | `services/moex_turnover.py` | Aggregate turnover endpoint added |
-| Выгрузка оборотов | `app.py`: turnover components and report/export UI | Multi-instrument API and Excel export added; remaining UI options pending |
-| Статистика рынка | `app.py`: market history, charts and XLSX/CSV | History API and XLSX/CSV exports added; charts pending |
+| РЕПО-претрейд | `app.py`: ISIN validation, security lookup, bond data, issuer mapping, overnight / extra-day cutoff | CSV/XLS/XLSX upload, manual ISIN input, issuer mapping, overnight / extra-day settings, cutoff-only filter and XLSX/CSV exports |
+| Bonds Market Change | `services/bonds_market_change.py` | FastAPI endpoint with legacy display columns and XLSX/CSV exports |
+| Календарь выплат | `app.py`: `get_bond_schedule`, portfolio input and calendar report | Future coupon / put / call / maturity cash-flow matrix with XLSX/CSV exports |
+| Портфель по ISIN | `app.py`: portfolio resolution, FX conversion, duration, issuer/currency/type composition and Excel report | Calculation, details, composition tables, XLSX/CSV exports and reusable email draft / EML composer |
+| Вариационная маржа | `services/vm_api_service.py`, VM / gold / XAUUSD helpers from `app.py` | MOEX VM, USD/RUB, gold VaR, XAUUSD news, daily/intraday charts, PDF/XLSX/CSV report and email draft attachment |
+| Sell Stress | `sell_stress.py`, `sell_stress_ui/service.py`, `sell_stress_ui/data.py`, `sell_stress_ui/reporting.py` | Share and bond batch APIs; per-security Q; all-index share universe; free-float prefetch; ΔP/meta exports and share HTML report |
+| Состав индексов | `sell_stress_ui/data.py`, `index_analytics.py` | Historical ISIN lookup plus full historical weight matrix by date range / explicit snapshots, with XLSX export |
+| MOEX turnover | `services/moex_turnover.py` | Multi-instrument portfolio dashboard, REGULAR/SPEQ/NDM split, index grouping, daily totals and multi-sheet Excel dashboard |
+| Выгрузка оборотов | `app.py`: turnover components and report/export UI | Multi-instrument API, REGULAR/SPEQ/NDM filters, ADTV/MDTV calculations, Excel and CSV exports; UI now exposes separate liquidity-statistics CSV |
+| Статистика рынка | `app.py`: market history, charts and XLSX/CSV | Per-instrument history, daily turnover / trades charts, metrics, XLSX/CSV exports |
 | Новости MOEX | `services/news_service.py` | Latest/date/ISIN endpoints added |
-| AI-анализ компании | `services/company_news_analysis.py`, `signal_service.py`, `fundamental_engine.py` | Analysis, signal and fundamental endpoints added |
-| Эмиссионные документы | `services/emission_documents.py` | PDF/DOCX upload, OCR, analysis and PDF report endpoint added |
+| AI-анализ компании | `services/keyword_news_block.py`, `services/company_news_analysis.py`, `signal_service.py`, `fundamental_engine.py` | Original keyword news pool, depth window, multi-variant summary, signal and fundamental endpoints |
+| Эмиссионные документы | `services/emission_documents.py` | PDF/DOCX upload, OCR, keyword extraction, AI analysis and PDF report endpoint; the UI exposes the single-run workflow |
 | Отдельная панель эмитентов | `api/streamlit_app.py`: PostgreSQL market view | Out of scope per earlier instruction; existing PostgreSQL panel/code remains untouched |
+
+## Recent migration work (2026-12-24)
+
+- Extracted the bond, portfolio, historical-index, and Sell Stress calculation paths into Streamlit-independent services.
+- Added batch Sell Stress for shares and bonds, per-instrument Q, all-index share runs, free-float prefetch, metadata exports and HTML report output.
+- Added coupon calendar cash-flow matrix, multi-instrument MOEX turnover dashboard, optional ADTV/MDTV calculations, and additional CSV/XLSX exports.
+- Added the original keyword-based Russian news aggregation workflow with configurable depth and summary variants.
+- Restored the REPO upload / duration / cutoff workflow and the full VM report path, including gold VaR, XAUUSD news, charts and PDF/XLSX/CSV output.
+- Added a reusable email draft composer with EML attachments for generated reports.
+- Restored bounded TTL caching for MOEX/bond/portfolio data and index snapshots.
+- Added OpenAI-compatible remote document analysis so Render does not need the native local GGUF/llama.cpp runtime.
+- Added `requirements-web.txt`, which excludes Streamlit, and a production `Dockerfile.web` that builds React and serves it from FastAPI.
+- Updated the migration branch Render Blueprint to use the React + FastAPI container. The default `main` branch and its legacy deployment configuration remain unchanged.
 
 ## Current branch foundation
 
 - `web/`: React 18, TypeScript, Vite, responsive dark financial workspace.
 - `backend/main.py`: FastAPI application and API catalogue.
-- `backend/routes.py`: first API adapters around existing Python services.
-- `tests/test_web_api.py`: basic health and module-catalogue checks.
+- `backend/routes.py`: API adapters around the extracted Python analytics services.
+- `requirements-web.txt` and `Dockerfile.web`: production runtime without Streamlit. Legacy Streamlit entry-point files remain in Git for regression comparison but are excluded from the production Docker image via `.dockerignore`.
+- `tests/test_web_api.py`: health, API catalogue, route contracts, REPO cutoff behavior and VM PDF/VaR smoke checks.
 
 ## Local development
 
 Backend:
 
 ```bash
-python -m pip install -r requirements-codespaces.txt
+python -m pip install -r requirements-web.txt
 uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
@@ -59,9 +73,9 @@ API docs: `http://localhost:8000/api/docs`.
 
 ## Release gate before retiring Streamlit
 
-1. Every row in the feature inventory has a replacement screen and API contract.
+1. Every in-scope feature has a replacement screen and API contract.
 2. Upload flows, validation messages, progress/error states, and every CSV/XLSX/PDF/EML export are checked against the legacy behavior.
-3. PostgreSQL issuer search and sorting return the same data without changing the existing schema.
+3. Existing PostgreSQL integration files and schema remain unchanged.
 4. Regression tests cover the original calculation functions and representative market-data responses.
 5. The frontend production build and backend tests pass in CI.
 6. Render starts the React build and FastAPI server; no Streamlit process or dependency is required.

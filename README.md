@@ -1,3 +1,48 @@
+# Bond Date — React / FastAPI migration preview
+
+The migration branch `migration/react-fastapi` contains the new Streamlit-free website runtime:
+- React + TypeScript frontend in `web/`
+- FastAPI backend in `backend/`
+- Production image: `Dockerfile.web`
+- Production dependencies: `requirements-web.txt` (Streamlit is excluded)
+- Render Blueprint in this branch deploys the new React + FastAPI container and checks `/api/v1/health`.
+
+## Preview this branch on Render
+
+1. In Render choose **New → Blueprint**.
+2. Connect `mainarkler/Bond_date_old`.
+3. Select branch `migration/react-fastapi` (do not select `main` for the migration preview).
+4. Apply the Blueprint and wait for the Docker build.
+5. Open the Render URL. The React site and API are served from one process; API docs are at `/api/docs`.
+
+The production branch `main` remains unchanged and continues to use the legacy Streamlit deployment until the migration acceptance checks are complete. PostgreSQL schema, data and existing connection code are not modified by this migration.
+
+## Render environment variables
+
+For remote AI analysis (company signals and full emission-document analysis), configure these in the Render service environment:
+- `OPENAI_API_KEY` — API key for the remote AI provider.
+- `OPENAI_MODEL` — optional model override (default `gpt-4o-mini`).
+- `OPENAI_BASE_URL` — optional OpenAI-compatible API base URL.
+- `NEWSAPI_KEY` and `GNEWS_KEY` — optional additional news providers.
+- `REDIS_URL` — optional shared cache; the app falls back to local in-process caching if unset.
+- `EMISSION_OCR_LANG` — optional Tesseract language list (default `rus+eng`).
+
+The web image intentionally omits the native `llama.cpp` package. If `OPENAI_API_KEY` is not set, OCR and keyword extraction remain available, but full LLM document analysis cannot run on the Render image using the legacy local GGUF model.
+
+---
+
+## Local development
+
+Backend: `python -m pip install -r requirements-web.txt && uvicorn backend.main:app --reload --port 8000`
+
+Frontend in a second terminal: `cd web && npm install && npm run dev`
+
+Set `VITE_API_BASE_URL=http://localhost:8000` in `web/.env.local` when running the frontend separately.
+
+See [MIGRATION.md](MIGRATION.md) for the feature inventory and release gate.
+
+---
+
 ## Облачный запуск на Render
 
 Основное приложение запускается из корневого файла `app.py` через Docker. PostgreSQL-функциональность и существующий код подключения к базе данных не изменяются.

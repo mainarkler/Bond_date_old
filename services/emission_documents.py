@@ -14,6 +14,7 @@ from typing import Any
 import fitz
 import psutil
 import pytesseract
+import requests
 from huggingface_hub import hf_hub_download
 from PIL import Image
 from docx import Document
@@ -359,17 +360,36 @@ def _normalise_analysis(value, keyword_hits):
 
 def _llm_complete(system_prompt, user_prompt, progress=None):
     if progress:
-        progress("Шаг 2/2: запускаем Qwen3 через llama.cpp…")
+        progress("Шаг 2/2: запускаем AI-анализ документа…")
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_prompt + "\\n\\n/no_think\\nВерни только JSON."},
+    ]
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    if api_key:
+        base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+        model = os.getenv("EMISSION_OPENAI_MODEL", os.getenv("OPENAI_MODEL", "gpt-4o-mini"))
+        try:
+            response = requests.post(
+                base_url + "/chat/completions",
+                headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},
+                json={"model": model, "messages": messages, "max_tokens": LOCAL_MAX_NEW_TOKENS, "temperature": 0, "response_format": {"type": "json_object"}},
+                timeout=float(os.getenv("EMISSION_OPENAI_TIMEOUT_SECONDS", "120")),
+            )
+            response.raise_for_status()
+            choices = response.json().get("choices") or []
+            content = (choices[0].get("message") or {}).get("content") if choices else None
+            if not isinstance(content, str) or not content.strip():
+                raise RuntimeError("OpenAI вернул пустой ответ.")
+            if progress: progress("AI-анализ документа завершён.")
+            return content.strip()
+        except Exception as exc:
+            raise RuntimeError(f"Ошибка удалённого AI-анализа ({model}): {exc}") from exc
+
     llm = _get_qwen(progress=progress)
     try:
         response = llm.create_chat_completion(
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt + "\n\n/no_think\nВерни только JSON."},
-            ],
-            max_tokens=LOCAL_MAX_NEW_TOKENS,
-            temperature=0.0,
-            top_p=0.8,
+            messages=messages, max_tokens=LOCAL_MAX_NEW_TOKENS, temperature=0.0, top_p=0.8,
             response_format={"type": "json_object"},
         )
     except Exception as exc:

@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import os
 from datetime import datetime, timezone
+from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from backend.routes import router as api_router
 
@@ -58,3 +61,25 @@ def health() -> dict:
 @app.get("/api/v1/modules")
 def list_modules() -> dict:
     return {"items": MODULES, "count": len(MODULES)}
+
+
+# In production, the same FastAPI process serves the built React application.
+# During local development Vite runs separately and web/dist may not exist.
+WEB_DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
+if WEB_DIST.is_dir():
+    assets_dir = WEB_DIST / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="web-assets")
+
+    @app.get("/", include_in_schema=False)
+    def web_root():
+        return FileResponse(WEB_DIST / "index.html")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def web_spa_fallback(full_path: str):
+        if full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="API endpoint not found.")
+        requested = (WEB_DIST / full_path).resolve()
+        if requested.is_relative_to(WEB_DIST.resolve()) and requested.is_file():
+            return FileResponse(requested)
+        return FileResponse(WEB_DIST / "index.html")
