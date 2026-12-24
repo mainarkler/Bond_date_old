@@ -38,6 +38,9 @@ def test_fastapi_exposes_first_wave_of_migrated_services():
     assert "/api/v1/emission-documents/analyze" in paths
     assert "/api/v1/sell-stress/calculate" in paths
     assert "/api/v1/index-analytics/matrix" in paths
+    assert "/api/v1/sell-stress/batch" in paths
+    assert "/api/v1/moex-turnover/portfolio" in paths
+    assert "/api/v1/company-analysis/keyword" in paths
 
 
 
