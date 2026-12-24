@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import base64
 from io import BytesIO
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Literal
 
 import pandas as pd
@@ -12,7 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from fastapi.encoders import jsonable_encoder
 
 from services.vm_api_service import get_vm_quote
-from services.bond_analytics import fetch_isins, get_bond_schedule, isin_format_valid, isin_checksum_valid, parse_portfolio_entries, build_portfolio_report, dataframe_to_portfolio_excel_bytes, resolve_market_security_profile, load_market_history_values, calculate_turnover_liquidity_stats, load_turnover_components_via_iss, request_get
+from services.bond_analytics import fetch_isins, get_bond_schedule, isin_format_valid, isin_checksum_valid, parse_portfolio_entries, build_portfolio_report, dataframe_to_portfolio_excel_bytes, resolve_market_security_profile, load_market_history_values, calculate_turnover_liquidity_stats, load_turnover_components_via_iss, request_get, parse_number
 from services.bonds_market_change import build_bonds_market_change, fetch_traded_bonds
 from services.company_news_analysis import get_company_news_analysis
 from services.fundamental_engine import analyze_company_fundamentals
@@ -45,6 +45,10 @@ class SellStressRequestModel(BaseModel):
 
 class IsinBatchRequest(BaseModel):
     isins: list[str] = Field(min_length=1, max_length=500)
+
+
+class CalendarRequest(BaseModel):
+    raw_text: str = Field(min_length=1, max_length=100_000)
 
 
 class PortfolioReportRequest(BaseModel):
@@ -82,16 +86,69 @@ def repo_check(request: IsinBatchRequest) -> dict[str, Any]:
     return {"items": jsonable_encoder(rows), "count": len(rows), "invalid_isins": invalid}
 
 @router.post("/calendar")
-def payment_calendar(request: IsinBatchRequest) -> dict[str, Any]:
-    normalized = list(dict.fromkeys(value.strip().upper() for value in request.isins if value.strip()))
-    invalid = [value for value in normalized if not isin_format_valid(value) or not isin_checksum_valid(value)]
-    items, errors = [], []
-    for isin in normalized:
-        if isin in invalid: continue
-        try: items.append(get_bond_schedule(isin))
-        except Exception as exc: errors.append({"isin": isin, "error": str(exc)})
-    return {"items": jsonable_encoder(items), "count": len(items), "invalid_isins": invalid, "errors": errors}
-
+def payment_calendar(request: CalendarRequest) -> dict[str, Any]:
+    entries, invalid_rows, errors = [], [], []
+    for line in request.raw_text.splitlines():
+        value = line.strip()
+        if not value: continue
+        parts = [part.strip() for part in __import__('re').split(r'[,.;|/\\t]+', value) if part.strip()]
+        isin = parts[0].upper() if parts else ''
+        amount = parse_number(parts[1]) if len(parts) > 1 else 1.0
+        if amount is None or amount <= 0: amount = 1.0
+        if not isin_format_valid(isin) or not isin_checksum_valid(isin):
+            invalid_rows.append(value)
+            continue
+        entries.append({"ISIN": isin, "Amount": float(amount)})
+    if not entries: raise HTTPException(status_code=422, detail={"message": "Нет корректных ISIN для построения календаря.", "invalid_rows": invalid_rows})
+    timeline_data, all_dates = {}, set()
+    today_value = datetime.today().date()
+    for entry in entries:
+        isin, amount = entry["ISIN"], entry["Amount"]
+        try:
+            schedule = get_bond_schedule(isin)
+        except Exception as exc:
+            errors.append({"isin": isin, "error": str(exc)})
+            continue
+        row, maturity_date = {}, None
+        for key in ("Дата погашения", "Дата оферты Put", "Дата оферты Call"):
+            event_date = schedule.get(key)
+            if event_date:
+                try: parsed = pd.to_datetime(event_date).date()
+                except Exception: parsed = None
+                if parsed and (maturity_date is None or parsed < maturity_date): maturity_date = parsed
+                if parsed and parsed >= today_value: all_dates.add(str(event_date))
+        for coupon_date_value, coupon_value in (schedule.get("Купоны", {}) or {}).items():
+            try: coupon_date = pd.to_datetime(coupon_date_value).date()
+            except Exception: continue
+            if coupon_date < today_value or (maturity_date and coupon_date > maturity_date): continue
+            all_dates.add(str(coupon_date_value))
+            if coupon_value is not None:
+                row[str(coupon_date_value)] = row.get(str(coupon_date_value), 0) + float(coupon_value) * amount
+        facevalue = parse_number(schedule.get("Номинал"))
+        for key in ("Дата погашения", "Дата оферты Put", "Дата оферты Call"):
+            event_date = schedule.get(key)
+            if event_date and facevalue is not None:
+                try: parsed = pd.to_datetime(event_date).date()
+                except Exception: parsed = None
+                if parsed and parsed >= today_value:
+                    row[str(event_date)] = row.get(str(event_date), 0) + facevalue * amount
+        timeline_data[isin] = row
+    sorted_dates = sorted(all_dates)
+    timeline = pd.DataFrame(index=[entry["ISIN"] for entry in entries], columns=sorted_dates, dtype=float)
+    for isin, row in timeline_data.items():
+        for event_date, amount in row.items():
+            timeline.loc[isin, event_date] = amount
+    display = timeline.copy()
+    display.insert(0, "ISIN", display.index)
+    output = BytesIO()
+    with pd.ExcelWriter(output, engine="openpyxl") as writer: timeline.to_excel(writer, sheet_name="calendar")
+    safe = display.astype(object).where(pd.notna(display), None)
+    return {
+        "items": jsonable_encoder(safe.to_dict("records")),
+        "count": len(display), "invalid_rows": invalid_rows, "errors": errors,
+        "excel_base64": base64.b64encode(output.getvalue()).decode("ascii"),
+        "csv_base64": base64.b64encode(display.to_csv(index=False).encode("utf-8-sig")).decode("ascii"),
+    }
 @router.post("/portfolio/report")
 def portfolio_report(request: PortfolioReportRequest) -> dict[str, Any]:
     entries, invalid_rows = parse_portfolio_entries(request.raw_text)
