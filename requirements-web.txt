@@ -6,6 +6,7 @@ pandas
 requests
 certifi>=2024.2.2
 openpyxl
+xlrd>=2.0.1
 httpx
 matplotlib
 numpy
