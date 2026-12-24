@@ -214,13 +214,22 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
       } else if(moduleId==="company-analysis") {
         const body=JSON.stringify({query:values.query});
         const keywordBody=JSON.stringify({keyword:values.query,depth_days:Number(values.depth_days),summary_variants:Number(values.summary_variants)});
-        const [analysis,keyword,signal,fundamental]=await Promise.all([
-          request("/api/v1/company-analysis",{method:"POST",headers:{"Content-Type":"application/json"},body}),
-          request("/api/v1/company-analysis/keyword",{method:"POST",headers:{"Content-Type":"application/json"},body:keywordBody}),
-          request("/api/v1/company-analysis/signal",{method:"POST",headers:{"Content-Type":"application/json"},body}),
-          request("/api/v1/company-analysis/fundamental",{method:"POST",headers:{"Content-Type":"application/json"},body}),
-        ]);
-        payload={analysis,keyword,signal,fundamental};
+        const sections = [
+          ["Общий анализ", request("/api/v1/company-analysis",{method:"POST",headers:{"Content-Type":"application/json"},body})],
+          ["Новостной AI-анализ", request("/api/v1/company-analysis/keyword",{method:"POST",headers:{"Content-Type":"application/json"},body:keywordBody})],
+          ["Инвестиционный сигнал", request("/api/v1/company-analysis/signal",{method:"POST",headers:{"Content-Type":"application/json"},body})],
+          ["Фундаментальный анализ", request("/api/v1/company-analysis/fundamental",{method:"POST",headers:{"Content-Type":"application/json"},body})],
+        ] as const;
+        const settled = await Promise.allSettled(sections.map(([,promise])=>promise));
+        const values = settled.map(item=>item.status==="fulfilled"?item.value:null);
+        const partial_errors = settled.flatMap((item,index)=>item.status==="rejected"?[{
+          section: sections[index][0],
+          error: item.reason instanceof Error ? item.reason.message : String(item.reason),
+        }]:[]);
+        if (partial_errors.length===sections.length) {
+          throw new Error("Не удалось выполнить ни один блок анализа: "+partial_errors.map(item=>item.section+": "+item.error).join("; "));
+        }
+        payload={analysis:values[0],keyword:values[1],signal:values[2],fundamental:values[3],partial_errors};
       } else if(moduleId==="sell-stress") {
         const entries=values.entries.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{const parts=line.split(/[|;,\t]+/).map(part=>part.trim()).filter(Boolean);return {identifier:parts[0],q_max:parts[1]?Number(parts[1]):Number(values.market_kind==="shares"?values.q_max_shares:values.q_max_bonds)};});
         payload=await request("/api/v1/sell-stress/batch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({market_kind:values.market_kind,entries,use_all_stocks:values.use_all_stocks==="yes",q_max:Number(values.market_kind==="shares"?values.q_max_shares:values.q_max_bonds),c_value:Number(values.c_value),date_from:values.date_from,date_to:values.date_to,q_mode:values.q_mode,q_points:Number(values.q_points)})});
@@ -307,7 +316,7 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
     {result && <section className="result-panel"><div className="result-head"><div><b>Результат</b><span>Ответ API · {new Date().toLocaleString("ru-RU")}</span></div><button onClick={()=>setResult(null)} type="button">Очистить</button></div>
       {result.report_pdf_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.report_pdf_base64, moduleId==="variation-margin"?"vm_report.pdf":"emission-analysis.pdf","application/pdf")}><Download size={15}/> Скачать PDF-отчёт</button>}{result.excel_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.excel_base64, moduleId==="index-analytics" ? "index-weights.xlsx" : moduleId==="moex-turnover" ? "moex_turnover_dashboard.xlsx" : moduleId==="calendar" ? "bond_calendar.xlsx" : moduleId==="turnover-export" ? "turnover_export.xlsx" : moduleId==="portfolio" ? "portfolio_report.xlsx" : moduleId==="repo" ? "bond_data.xlsx" : moduleId==="variation-margin" ? "vm_report.xlsx" : moduleId==="bonds-market-change" ? "bonds_market_change.xlsx" : moduleId==="market-statistics" ? "market_statistics.xlsx" : moduleId==="sell-stress" ? "sell_stress_deltaP.xlsx" : "bond-date-report.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}><Download size={15}/> Скачать Excel</button>}{result.csv_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.csv_base64, moduleId==="portfolio" ? "portfolio_report.csv" : moduleId==="calendar" ? "bond_calendar.csv" : moduleId==="sell-stress" ? "sell-stress.csv" : moduleId==="turnover-export" ? "turnover-export.csv" : moduleId==="moex-turnover" ? "moex_turnover.csv" : moduleId==="repo" ? "bond_data.csv" : moduleId==="variation-margin" ? "vm_report.csv" : moduleId==="bonds-market-change" ? "bonds_market_change.csv" : "market-statistics.csv", "text/csv")}><Download size={15}/> Скачать CSV</button>}
       {result.statistics_csv_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.statistics_csv_base64, "turnover-liquidity-statistics.csv", "text/csv")}><Download size={15}/> Скачать статистику CSV</button>}
-      {summaryItems.length>0 && <><h3>Сводка по ISIN и индексам</h3><pre className="json-result">{JSON.stringify(summaryItems,null,2)}</pre></>}
+      {result.partial_errors?.length>0 && <div className="error-panel"><b>Часть анализа временно недоступна</b><span>{result.partial_errors.map((item:any)=>item.section+": "+item.error).join(" · ")}</span></div>}{summaryItems.length>0 && <><h3>Сводка по ISIN и индексам</h3><pre className="json-result">{JSON.stringify(summaryItems,null,2)}</pre></>}
       {result.failed_indices?.length>0 && <div className="error-panel">Не удалось загрузить индексы: {result.failed_indices.join(", ")}</div>}
       {result.failed_isins?.length>0 && <div className="error-panel">Не удалось разрешить ISIN: {result.failed_isins.join(", ")}</div>}
       {result.all_count!==undefined && <div className="result-meta">Всего ISIN: {result.all_count} · С отсечкой: {result.danger_count} · Граница: {result.threshold_date}</div>}
