@@ -22,7 +22,7 @@ from services.emission_documents import extract_document, analyze_document, buil
 from services.moex_turnover import MoexTurnoverClient
 from services.sell_stress_service import calculate_sell_stress
 from services.index_analytics_service import fetch_index_weights
-from sell_stress_ui.data import fetch_historical_index_memberships_for_isins
+from sell_stress_ui.data import fetch_historical_index_memberships_for_isins, fetch_index_membership_for_tickers
 
 router = APIRouter(prefix="/api/v1")
 
@@ -63,6 +63,13 @@ class TurnoverExportRequest(BaseModel):
     include_ndm: bool = True
     include_liquidity_stats: bool = False
 
+
+class MoexTurnoverPortfolioRequest(BaseModel):
+    identifiers: list[str] = Field(min_length=1, max_length=200)
+    market_kind: Literal["shares", "bonds"] = "shares"
+    date_from: date
+    date_to: date
+    group_by_indices: bool = True
 
 class IndexHistoryRequest(BaseModel):
     isins: list[str] = Field(min_length=1, max_length=500)
@@ -352,6 +359,114 @@ def moex_turnover(
         return jsonable_encoder(result)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Ошибка загрузки оборота MOEX: {exc}") from exc
+
+
+@router.post("/moex-turnover/portfolio")
+def moex_turnover_portfolio(request: MoexTurnoverPortfolioRequest) -> dict[str, Any]:
+    if request.date_from > request.date_to:
+        raise HTTPException(status_code=422, detail="Дата начала периода позже даты окончания.")
+    frames, errors = [], []
+    client = MoexTurnoverClient(timeout=30, limit=100)
+    for identifier in dict.fromkeys(value.strip().upper() for value in request.identifiers if value.strip()):
+        try:
+            profile = resolve_market_security_profile(identifier, request.market_kind)
+            daily = client.fetch_combined_daily(
+                profile["secid"], request.date_from.isoformat(), request.date_to.isoformat(),
+                market_kind=request.market_kind,
+            )
+            if daily.empty:
+                errors.append({"identifier": identifier, "error": "MOEX не вернул данные за период"})
+                continue
+            daily = daily.copy()
+            daily["TRADEDATE"] = pd.to_datetime(daily["TRADEDATE"], errors="coerce")
+            daily = daily.dropna(subset=["TRADEDATE"])
+            for col in ["REGULAR", "SPEQ", "NDM", "HISTORY_VALUE", "TOTAL_TRADES"]:
+                if col not in daily.columns:
+                    daily[col] = 0.0
+                daily[col] = pd.to_numeric(daily[col], errors="coerce").fillna(0.0)
+            if "SECID" not in daily.columns:
+                daily["SECID"] = profile["secid"]
+            daily["INPUT"] = identifier
+            daily["ISIN"] = profile.get("isin", "")
+            daily["SHORTNAME"] = profile.get("shortname", "") or profile["secid"]
+            daily["Оборот, ₽"] = daily[["REGULAR", "SPEQ", "NDM"]].sum(axis=1)
+            frames.append(daily)
+        except Exception as exc:
+            errors.append({"identifier": identifier, "error": str(exc)})
+    details = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    if details.empty:
+        raise HTTPException(status_code=502, detail={"message": "Не удалось получить обороты ни по одному инструменту.", "errors": errors})
+    details["SECID"] = details["SECID"].astype(str).str.upper()
+    details = details.drop_duplicates(subset=["SECID", "TRADEDATE"])
+    portfolio_daily = details.groupby("TRADEDATE", as_index=False)["Оборот, ₽"].sum().sort_values("TRADEDATE")
+    totals = details.groupby(["SECID", "ISIN", "SHORTNAME"], as_index=False).agg(
+        **{"Оборот всего, ₽": ("Оборот, ₽", "sum"), "Regular, ₽": ("REGULAR", "sum"),
+           "SPEQ, ₽": ("SPEQ", "sum"), "NDM, ₽": ("NDM", "sum")}
+    ).sort_values("Оборот всего, ₽", ascending=False)
+    membership_detail = pd.DataFrame(columns=["SECID", "ISIN", "Название", "Индекс"])
+    index_daily = pd.DataFrame(columns=["TRADEDATE", "Индекс", "Оборот, ₽"])
+    index_summary = pd.DataFrame(columns=["Индекс", "Оборот, ₽"])
+    if request.group_by_indices and request.market_kind == "shares":
+        try:
+            tickers = tuple(sorted(details["SECID"].astype(str).str.upper().unique()))
+            membership = fetch_index_membership_for_tickers(("IMOEX", "MOEXBMI", "MOEXBC"), tickers)
+            if not membership.empty and "ISIN" in membership.columns:
+                membership = membership.copy()
+                membership["ISIN"] = membership["ISIN"].astype(str).str.upper().str.strip()
+                membership["Indices"] = membership.get("Indices", "").fillna("").astype(str)
+                isin_to_indices = dict(zip(membership["ISIN"], membership["Indices"]))
+                ticker_to_indices = dict(zip(membership.get("Ticker", pd.Series(dtype=str)), membership["Indices"]))
+                index_rows, member_rows = [], []
+                for _, row in details.iterrows():
+                    isin_value = str(row.get("ISIN", "") or "").upper().strip()
+                    ticker_value = str(row.get("SECID", "") or "").upper().strip()
+                    indices_value = isin_to_indices.get(isin_value, "") or ticker_to_indices.get(ticker_value, "")
+                    for index_name in [value.strip() for value in indices_value.split(";") if value.strip()]:
+                        index_rows.append({"TRADEDATE": row["TRADEDATE"], "Индекс": index_name, "Оборот, ₽": float(row["Оборот, ₽"]), "SECID": ticker_value})
+                        member_rows.append({"SECID": ticker_value, "ISIN": isin_value, "Название": row.get("SHORTNAME", ""), "Индекс": index_name})
+                if member_rows:
+                    membership_detail = pd.DataFrame(member_rows).drop_duplicates()
+                if index_rows:
+                    index_daily = pd.DataFrame(index_rows).groupby(["TRADEDATE", "Индекс"], as_index=False)["Оборот, ₽"].sum().sort_values(["TRADEDATE", "Индекс"])
+                    index_summary = index_daily.groupby("Индекс", as_index=False)["Оборот, ₽"].sum().sort_values("Оборот, ₽", ascending=False)
+        except Exception as exc:
+            errors.append({"identifier": "index-membership", "error": str(exc)})
+    output = BytesIO()
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        details.to_excel(writer, index=False, sheet_name="Дневная детализация")
+        totals.to_excel(writer, index=False, sheet_name="По инструментам")
+        portfolio_daily.to_excel(writer, index=False, sheet_name="Портфель по дням")
+        membership_detail.to_excel(writer, index=False, sheet_name="Состав индексов")
+        index_daily.to_excel(writer, index=False, sheet_name="Индексы по дням")
+        index_summary.to_excel(writer, index=False, sheet_name="Сводка индексов")
+        from openpyxl.chart import LineChart, Reference
+        dashboard = writer.book.create_sheet("Дашборд", 0)
+        dashboard.append(["Показатель", "Значение"])
+        dashboard.append(["Период с", request.date_from.isoformat()])
+        dashboard.append(["Период по", request.date_to.isoformat()])
+        dashboard.append(["Тип рынка", request.market_kind])
+        dashboard.append(["Инструментов с данными", int(details["SECID"].nunique())])
+        dashboard.append(["Торговых дней", int(portfolio_daily["TRADEDATE"].nunique())])
+        dashboard.append(["Совокупный оборот, ₽", float(details["Оборот, ₽"].sum())])
+        if len(portfolio_daily):
+            chart = LineChart()
+            chart.title = "Совокупный дневной оборот"
+            chart.y_axis.title = "Оборот, ₽"
+            chart.x_axis.title = "Дата"
+            chart.add_data(Reference(writer.sheets["Портфель по дням"], min_col=2, min_row=1, max_row=writer.sheets["Портфель по дням"].max_row), titles_from_data=True)
+            chart.set_categories(Reference(writer.sheets["Портфель по дням"], min_col=1, min_row=2, max_row=writer.sheets["Портфель по дням"].max_row))
+            dashboard.add_chart(chart, "D2")
+    def safe_records(frame: pd.DataFrame) -> list[dict]:
+        return jsonable_encoder(frame.astype(object).where(pd.notna(frame), None).to_dict("records")) if not frame.empty else []
+    return {
+        "items": safe_records(details), "count": len(details), "errors": errors,
+        "totals_by_security": safe_records(totals), "portfolio_daily": safe_records(portfolio_daily),
+        "index_membership": safe_records(membership_detail), "index_daily": safe_records(index_daily),
+        "index_summary": safe_records(index_summary),
+        "total_turnover": float(details["Оборот, ₽"].sum()),
+        "excel_base64": base64.b64encode(output.getvalue()).decode("ascii"),
+        "csv_base64": base64.b64encode(details.to_csv(index=False).encode("utf-8-sig")).decode("ascii"),
+    }
 
 
 @router.post("/index-analytics/matrix")
