@@ -35,7 +35,7 @@ Target: replace every Streamlit screen with a React + TypeScript web UI and a Fa
 
 - `web/`: React 18, TypeScript, Vite, responsive dark financial workspace.
 - `backend/main.py`: FastAPI application and API catalogue.
-- `backend/routes.py`: API adapters around the extracted Python analytics services.\n- `requirements-web.txt` and `Dockerfile.web`: production runtime without Streamlit.
+- `backend/routes.py`: API adapters around the extracted Python analytics services.\n- `requirements-web.txt` and `Dockerfile.web`: production runtime without Streamlit. Legacy Streamlit entry-point files remain in Git for regression comparison but are excluded from the production Docker image via `.dockerignore`.
 - `tests/test_web_api.py`: health, API catalogue, route contracts, REPO cutoff behavior and VM PDF/VaR smoke checks.
 
 ## Local development
