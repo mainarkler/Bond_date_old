@@ -7,7 +7,7 @@ Target: replace every Streamlit screen with a React + TypeScript web UI and a Fa
 - Preserve the existing calculation methodology, source endpoints, filters, date semantics, export formats, and user-visible outputs.
 - Do not delete or rewrite the legacy Streamlit entry point until each scenario has a replacement and a regression check.
 - Do not replace live market data with fixtures or hard-coded sample values.
-- Keep PostgreSQL schema and existing data intact; move only the UI-facing queries into a backend service when the issuer panel is migrated.
+- Keep PostgreSQL schema, data and existing connection code intact. The separate PostgreSQL-dependent issuer panel is outside this migration, as previously requested.
 - Run the new site alongside the legacy app during verification. Switch the Render entry point only after the acceptance checklist passes.
 
 ## Feature inventory
@@ -59,9 +59,9 @@ API docs: `http://localhost:8000/api/docs`.
 
 ## Release gate before retiring Streamlit
 
-1. Every row in the feature inventory has a replacement screen and API contract.
+1. Every in-scope feature has a replacement screen and API contract.
 2. Upload flows, validation messages, progress/error states, and every CSV/XLSX/PDF/EML export are checked against the legacy behavior.
-3. PostgreSQL issuer search and sorting return the same data without changing the existing schema.
+3. Existing PostgreSQL integration files and schema remain unchanged.
 4. Regression tests cover the original calculation functions and representative market-data responses.
 5. The frontend production build and backend tests pass in CI.
 6. Render starts the React build and FastAPI server; no Streamlit process or dependency is required.
