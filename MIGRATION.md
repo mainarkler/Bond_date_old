@@ -7,7 +7,7 @@ Target: replace every Streamlit screen with a React + TypeScript web UI and a Fa
 - Preserve the existing calculation methodology, source endpoints, filters, date semantics, export formats, and user-visible outputs.
 - Do not delete or rewrite the legacy Streamlit entry point until each scenario has a replacement and a regression check.
 - Do not replace live market data with fixtures or hard-coded sample values.
-- Keep PostgreSQL schema, data and existing connection code intact. The separate PostgreSQL-dependent issuer panel remains outside the React migration and runs as its own service.
+- PostgreSQL integration and the separate issuer panel are deferred for now; they are not part of the production deployment.
 - Run the new site alongside the legacy app during verification. Switch the Render entry point only after the acceptance checklist passes.
 
 ## Feature inventory
@@ -40,16 +40,14 @@ Target: replace every Streamlit screen with a React + TypeScript web UI and a Fa
 - Restored bounded TTL caching for MOEX/bond/portfolio data and index snapshots.
 - Added OpenAI-compatible remote document analysis so Render does not need the native local GGUF/llama.cpp runtime.
 - Added `requirements-web.txt`, which excludes Streamlit, and a production `Dockerfile.web` that builds React and serves it from FastAPI.
-- Added a separate `Dockerfile.issuer-panel` and Render service for `api/streamlit_app.py`; its PostgreSQL connection code and query logic are unchanged.
-- Kept the primary `Dockerfile.web` free of Streamlit and the issuer-panel entry point, even though the shared Docker build context makes those files available to the isolated panel image.
-- Added explicit Render environment-variable declarations for `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`; the deployment owner must populate them with the existing PostgreSQL connection settings.
+- Kept PostgreSQL and the separate issuer panel out of the current production deployment; their code remains in the repository for possible later restoration.
 
 ## Current branch foundation
 
 - `web/`: React 18, TypeScript, Vite, responsive dark financial workspace.
 - `backend/main.py`: FastAPI application and API catalogue.
 - `backend/routes.py`: API adapters around the extracted Python analytics services.
-- `requirements-web.txt` and `Dockerfile.web`: primary production runtime without Streamlit. `Dockerfile.issuer-panel` separately installs `requirements-codespaces.txt` and starts the PostgreSQL issuer panel.
+- `requirements-web.txt` and `Dockerfile.web`: production runtime without Streamlit or PostgreSQL dependencies.
 - `tests/test_web_api.py`: health, API catalogue, route contracts, REPO cutoff behavior and VM PDF/VaR smoke checks.
 
 ## Local development
