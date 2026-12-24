@@ -130,3 +130,20 @@ def test_repo_cutoff_filter_and_overnight_window(monkeypatch):
     assert report["all_count"] == 2
     assert report["count"] == 1
     assert report["danger_count"] == 1
+
+
+
+def test_vm_report_pdf_builder_creates_a_pdf_without_network():
+    import pandas as pd
+    from services.vm_report_service import _build_pdf, calculate_var_results
+
+    report = {
+        "trade_name": "GOLD-12.26", "secid": "GOLD-12.26", "trade_date": "2026-12-24",
+        "quantity": 10, "bid": 100.0, "previous_price": 99.0,
+        "variation_margin_per_contract_rub": 10.0, "position_variation_margin_rub": 100.0,
+        "usd_rub": 90.0, "usd_rub_date": "24.12.2026", "limit_sum": 5000.0,
+    }
+    var = calculate_var_results([0.01, -0.02, 0.005])
+    assert var["VAR_results"]
+    pdf = _build_pdf(report, pd.DataFrame([{"Дни": 1, "VaR, %": -2.0}]), [], None, None)
+    assert pdf.startswith(b"%PDF")
