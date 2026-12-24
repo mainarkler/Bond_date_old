@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import re
 from io import BytesIO
 from datetime import date, datetime
 from typing import Any, Literal
@@ -98,7 +99,7 @@ def payment_calendar(request: CalendarRequest) -> dict[str, Any]:
     for line in request.raw_text.splitlines():
         value = line.strip()
         if not value: continue
-        parts = [part.strip() for part in __import__('re').split(r'[,.;|/\\t]+', value) if part.strip()]
+        parts = [part.strip() for part in re.split(r'[,.;|/\\t]+', value) if part.strip()]
         isin = parts[0].upper() if parts else ''
         amount = parse_number(parts[1]) if len(parts) > 1 else 1.0
         if amount is None or amount <= 0: amount = 1.0
