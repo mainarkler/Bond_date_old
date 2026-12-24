@@ -60,10 +60,11 @@ const fieldSets: Record<string, Field[]> = {
     {key:"q_points",label:"Количество точек графика",type:"number",defaultValue:"100",required:true},
   ],
   "moex-turnover": [
-    {key:"secid",label:"SECID MOEX",placeholder:"SBER",required:true},
+    {key:"identifiers",label:"SECID или ISIN (по одному на строку)",type:"textarea",placeholder:"SBER, GAZP",required:true},
     {key:"date_from",label:"Дата начала",type:"date",defaultValue:date30(),required:true},
     {key:"date_to",label:"Дата окончания",type:"date",defaultValue:today(),required:true},
     {key:"market_kind",label:"Рынок",type:"select",defaultValue:"shares"},
+    {key:"group_by_indices",label:"Группировать акции по IMOEX / MOEXBMI / MOEXBC",type:"select",defaultValue:"yes"},
   ],
   "index-analytics": [
     {key:"analysis_mode",label:"Режим анализа",type:"select",defaultValue:"matrix"},
