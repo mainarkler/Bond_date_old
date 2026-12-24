@@ -147,3 +147,20 @@ def test_vm_report_pdf_builder_creates_a_pdf_without_network():
     assert var["VAR_results"]
     pdf = _build_pdf(report, pd.DataFrame([{"Дни": 1, "VaR, %": -2.0}]), [], None, None)
     assert pdf.startswith(b"%PDF")
+
+
+
+def test_emission_document_ai_uses_remote_openai_when_configured(monkeypatch):
+    import services.emission_documents as documents
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": "{\\"facts\\":{},\\"analysis\\":{}}"}}]}
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setattr(documents.requests, "post", lambda *args, **kwargs: FakeResponse())
+    monkeypatch.setattr(documents, "_get_qwen", lambda **kwargs: (_ for _ in ()).throw(AssertionError("local model must not load")))
+    assert documents._llm_complete("system", "user").startswith("{")
