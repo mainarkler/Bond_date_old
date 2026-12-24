@@ -20,16 +20,16 @@ Target: replace every Streamlit screen with a React + TypeScript web UI and a Fa
 | Портфель по ISIN | `app.py`: portfolio resolution, FX conversion, duration and Excel report | Core calculation and Excel/CSV API exports added; email draft still pending |
 | Вариационная маржа | `services/vm_api_service.py` | FastAPI quote endpoint added |
 | Sell Stress | `sell_stress.py`, `sell_stress_ui/service.py`, `sell_stress_ui/data.py` | Share calculation endpoint added; bond and batch/report flows remain |
-| Состав индексов | `sell_stress_ui/data.py`, `index_analytics.py` | Historical ISIN membership endpoint added; complete matrix/export UI remains |
+| Состав индексов | `sell_stress_ui/data.py`, `index_analytics.py` | Historical ISIN endpoint now returns detail + per-ISIN summary + 2-sheet Excel; matrix endpoint supports one date, range, or explicit dates; UI displays summaries and partial-failure warnings. Current membership lookup and full parity still need regression checks |
 | MOEX turnover | `services/moex_turnover.py` | Aggregate turnover endpoint added |
-| Выгрузка оборотов | `app.py`: turnover components and report/export UI | Multi-instrument API and Excel export added; remaining UI options pending |
+| Выгрузка оборотов | `app.py`: turnover components and report/export UI | Multi-instrument API, REGULAR/SPEQ/NDM filters, ADTV/MDTV calculations, Excel and CSV exports; UI now exposes separate liquidity-statistics CSV |
 | Статистика рынка | `app.py`: market history, charts and XLSX/CSV | History API and XLSX/CSV exports added; charts pending |
 | Новости MOEX | `services/news_service.py` | Latest/date/ISIN endpoints added |
 | AI-анализ компании | `services/company_news_analysis.py`, `signal_service.py`, `fundamental_engine.py` | Analysis, signal and fundamental endpoints added |
 | Эмиссионные документы | `services/emission_documents.py` | PDF/DOCX upload, OCR, analysis and PDF report endpoint added |
 | Отдельная панель эмитентов | `api/streamlit_app.py`: PostgreSQL market view | Out of scope per earlier instruction; existing PostgreSQL panel/code remains untouched |
 
-## Current branch foundation
+## Recent hardening (2026-12-24)\n\n- Removed duplicate `/market-statistics` and `/turnover-export` route registrations.\n- Corrected `IndexAnalyticsRequest` so it models the three legacy date-selection modes without duplicate/conflicting fields.\n- Extended historical ISIN membership responses with a per-ISIN summary, invalid-input reporting, partial-index failure metadata, and a two-sheet Excel export.\n- Added regression tests for unique route registration and index date modes.\n- Extended the React results view to display index summaries and partial-data warnings.\n- Latest observed GitHub Actions run: frontend build passed; backend dependency installation was still running when last checked. Do not treat backend tests as passed until that run completes.\n\n## Current branch foundation
 
 - `web/`: React 18, TypeScript, Vite, responsive dark financial workspace.
 - `backend/main.py`: FastAPI application and API catalogue.
