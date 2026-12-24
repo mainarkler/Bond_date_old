@@ -14,26 +14,26 @@ Target: replace every Streamlit screen with a React + TypeScript web UI and a Fa
 
 | Existing section | Existing implementation | Migration status |
 |---|---|---|
-| РЕПО-претрейд | `app.py`: ISIN validation, security lookup, bond data and schedule | Core data helpers extracted; FastAPI check endpoint added |
-| Bonds Market Change | `services/bonds_market_change.py` | FastAPI endpoint added |
-| Календарь выплат | `app.py`: `get_bond_schedule`, portfolio input and calendar report | Schedule API endpoint added; export/presentation still pending |
+| РЕПО-претрейд | `app.py`: ISIN validation, security lookup, bond data and schedule | ISIN batch check endpoint plus XLSX/CSV export; exact legacy UI parity still needs regression checks |
+| Bonds Market Change | `services/bonds_market_change.py` | FastAPI endpoint with legacy display columns and XLSX/CSV exports |
+| Календарь выплат | `app.py`: `get_bond_schedule`, portfolio input and calendar report | Future coupon / put / call / maturity cash-flow matrix with XLSX/CSV exports |
 | Портфель по ISIN | `app.py`: portfolio resolution, FX conversion, duration and Excel report | Core calculation and Excel/CSV API exports added; email draft still pending |
 | Вариационная маржа | `services/vm_api_service.py` | FastAPI quote endpoint added |
-| Sell Stress | `sell_stress.py`, `sell_stress_ui/service.py`, `sell_stress_ui/data.py` | Share calculation endpoint added; bond and batch/report flows remain |
-| Состав индексов | `sell_stress_ui/data.py`, `index_analytics.py` | Historical ISIN endpoint now returns detail + per-ISIN summary + 2-sheet Excel; matrix endpoint supports one date, range, or explicit dates; UI displays summaries and partial-failure warnings. Current membership lookup and full parity still need regression checks |
-| MOEX turnover | `services/moex_turnover.py` | Aggregate turnover endpoint added |
+| Sell Stress | `sell_stress.py`, `sell_stress_ui/service.py`, `sell_stress_ui/data.py`, `sell_stress_ui/reporting.py` | Share and bond batch APIs; per-security Q; all-index share universe; free-float prefetch; ΔP/meta exports and share HTML report |
+| Состав индексов | `sell_stress_ui/data.py`, `index_analytics.py` | Historical ISIN lookup plus full historical weight matrix by date range / explicit snapshots, with XLSX export |
+| MOEX turnover | `services/moex_turnover.py` | Multi-instrument portfolio dashboard, REGULAR/SPEQ/NDM split, index grouping, daily totals and multi-sheet Excel dashboard |
 | Выгрузка оборотов | `app.py`: turnover components and report/export UI | Multi-instrument API, REGULAR/SPEQ/NDM filters, ADTV/MDTV calculations, Excel and CSV exports; UI now exposes separate liquidity-statistics CSV |
-| Статистика рынка | `app.py`: market history, charts and XLSX/CSV | History API and XLSX/CSV exports added; charts pending |
+| Статистика рынка | `app.py`: market history, charts and XLSX/CSV | Per-instrument history, liquidity statistics, XLSX/CSV exports; frontend chart parity pending |
 | Новости MOEX | `services/news_service.py` | Latest/date/ISIN endpoints added |
-| AI-анализ компании | `services/company_news_analysis.py`, `signal_service.py`, `fundamental_engine.py` | Analysis, signal and fundamental endpoints added |
+| AI-анализ компании | `services/keyword_news_block.py`, `services/company_news_analysis.py`, `signal_service.py`, `fundamental_engine.py` | Original keyword news pool, depth window, multi-variant summary, signal and fundamental endpoints |
 | Эмиссионные документы | `services/emission_documents.py` | PDF/DOCX upload, OCR, analysis and PDF report endpoint added |
 | Отдельная панель эмитентов | `api/streamlit_app.py`: PostgreSQL market view | Out of scope per earlier instruction; existing PostgreSQL panel/code remains untouched |
 
-## Recent hardening (2026-12-24)\n\n- Removed duplicate `/market-statistics` and `/turnover-export` route registrations.\n- Corrected `IndexAnalyticsRequest` so it models the three legacy date-selection modes without duplicate/conflicting fields.\n- Extended historical ISIN membership responses with a per-ISIN summary, invalid-input reporting, partial-index failure metadata, and a two-sheet Excel export.\n- Added regression tests for unique route registration and index date modes.\n- Extended the React results view to display index summaries and partial-data warnings.\n- Latest observed GitHub Actions run: frontend build passed; backend imports passed; 8 of 9 API tests passed. The sole failure was in the new route-uniqueness test, which inspected the mounted FastAPI app rather than its source router. The test was corrected to inspect the router directly; the corrected revision has not yet produced a verified CI result.\n\n## Current branch foundation
+## Recent hardening (2026-12-24)\n\n- Extracted the bond, portfolio, historical-index, and Sell Stress calculation paths into Streamlit-independent services.\n- Added batch Sell Stress for shares and bonds, per-instrument Q, all-index share runs, free-float prefetch, metadata exports and HTML report output.\n- Added coupon calendar cash-flow matrix, multi-instrument MOEX turnover dashboard, optional ADTV/MDTV calculations, and additional CSV/XLSX exports.\n- Added the original keyword-based Russian news aggregation workflow with configurable depth and summary variants.\n- Added `requirements-web.txt`, which excludes Streamlit, and a production `Dockerfile.web` that builds React and serves it from FastAPI.\n- Updated the migration branch Render Blueprint to use the React + FastAPI container. The default `main` branch and its legacy deployment configuration remain unchanged.\n\n## Current branch foundation
 
 - `web/`: React 18, TypeScript, Vite, responsive dark financial workspace.
 - `backend/main.py`: FastAPI application and API catalogue.
-- `backend/routes.py`: first API adapters around existing Python services.
+- `backend/routes.py`: API adapters around the extracted Python analytics services.\n- `requirements-web.txt` and `Dockerfile.web`: production runtime without Streamlit.
 - `tests/test_web_api.py`: basic health and module-catalogue checks.
 
 ## Local development
@@ -41,7 +41,7 @@ Target: replace every Streamlit screen with a React + TypeScript web UI and a Fa
 Backend:
 
 ```bash
-python -m pip install -r requirements-codespaces.txt
+python -m pip install -r requirements-web.txt
 uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
