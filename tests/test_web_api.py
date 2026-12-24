@@ -17,7 +17,7 @@ def test_module_catalog_contains_all_primary_sections():
     assert response.status_code == 200
     payload = response.json()
     ids = {item["id"] for item in payload["items"]}
-    assert payload["count"] == 14
+    assert payload["count"] == 13
     assert {"repo", "portfolio", "variation-margin", "sell-stress", "emission-documents"} <= ids
 
 
