@@ -1287,8 +1287,9 @@ def get_bond_data(isin: str):
                 coupon_value_rub = norm_str(chosen_row.get(val_rub_col)) if val_rub_col else None
                 coupon_value_prc = norm_str(chosen_row.get(val_prc_col)) if val_prc_col else None
 
-        if (not record_date or not coupon_date or not coupon_currency) and (TQOB_MAP or TQCB_MAP):
-            mapping = TQOB_MAP.get(isin) or TQCB_MAP.get(isin)
+        if not record_date or not coupon_date or not coupon_currency:
+            tqob_map, tqcb_map = _get_board_maps()
+            mapping = tqob_map.get(isin) or tqcb_map.get(isin)
             if mapping:
                 if not record_date:
                     record_date = mapping.get("RECORDDATE") or mapping.get("RECORD_DATE") or mapping.get("RECORD")
