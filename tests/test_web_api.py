@@ -119,12 +119,12 @@ def test_repo_cutoff_filter_and_overnight_window(monkeypatch):
     soon = (date.today() + timedelta(days=2)).isoformat()
     later = (date.today() + timedelta(days=10)).isoformat()
     monkeypatch.setattr(repo_service, "fetch_isins", lambda values, show_progress=False: [
-        {"ISIN": "RU000A000001", "Наименование инструмента": "Near", "Дата погашения": soon},
-        {"ISIN": "RU000A000002", "Наименование инструмента": "Far", "Дата погашения": later},
+        {"ISIN": "US0378331005", "Наименование инструмента": "Near", "Дата погашения": soon},
+        {"ISIN": "US5949181045", "Наименование инструмента": "Far", "Дата погашения": later},
     ])
     monkeypatch.setattr(repo_service, "fetch_portfolio_p_issuer_map", lambda: {})
     report = repo_service.build_repo_report(
-        ["RU000A000001", "RU000A000002"], overnight=False, extra_days=2, only_orange=True
+        ["US0378331005", "US5949181045"], overnight=False, extra_days=2, only_orange=True
     )
     assert report["all_count"] == 2
     assert report["count"] == 1
