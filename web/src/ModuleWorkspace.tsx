@@ -47,6 +47,8 @@ const fieldSets: Record<string, Field[]> = {
   ],
   "company-analysis": [
     {key:"query",label:"Компания, тикер или ISIN",placeholder:"Например, SBER или Сбербанк",required:true},
+    {key:"depth_days",label:"Глубина поиска новостей, дней",type:"number",defaultValue:"30",required:true},
+    {key:"summary_variants",label:"Количество вариантов summary",type:"select",defaultValue:"3"},
   ],
   "sell-stress": [
     {key:"market_kind",label:"Тип инструмента",type:"select",defaultValue:"shares"},
