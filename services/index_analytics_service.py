@@ -10,8 +10,6 @@ from typing import Iterable, List, Optional, Set, Tuple
 
 import pandas as pd
 
-@lru_cache(maxsize=4096)
-
 def _ttl_cache(ttl_seconds: int, maxsize: int = 128):
     cache = TTLCache(maxsize=maxsize, ttl=ttl_seconds)
     lock = RLock()
@@ -25,6 +23,7 @@ def _ttl_cache(ttl_seconds: int, maxsize: int = 128):
         return wrapper
     return decorate
 
+@_ttl_cache(1800, maxsize=4096)
 def ticker_to_isin_cached(ticker: str, request_get) -> Optional[str]:
     secid = str(ticker).strip().upper()
     if not secid:
