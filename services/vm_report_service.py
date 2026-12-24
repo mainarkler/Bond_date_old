@@ -185,7 +185,11 @@ def _build_pdf(report: dict, var_table: pd.DataFrame, news: list[dict], daily_pn
             story.extend([Spacer(1,4*mm),Paragraph(label,styles["Heading2"]),PdfImage(BytesIO(png),width=165*mm,height=65*mm)])
     story.extend([Spacer(1,4*mm),Paragraph("Важные новости XAUUSD",styles["Heading2"])])
     for item in news:
-        story.append(Paragraph(f"<b>{item.get('published_at','')} · {item.get('source','')}</b><br/>{item.get('title_ru') or item.get('title','')}<br/><link href='{item.get('url','')}'>Оригинал</link>",styles["BodyText"]))
+        published = escape(str(item.get("published_at", "")))
+        source = escape(str(item.get("source", "")))
+        title = escape(str(item.get("title_ru") or item.get("title", "")))
+        url = escape(str(item.get("url", "")))
+        story.append(Paragraph(f"<b>{published} · {source}</b><br/>{title}<br/><link href='{url}'>Оригинал</link>",styles["BodyText"]))
         story.append(Spacer(1,2*mm))
     doc.build(story)
     return output.getvalue()
