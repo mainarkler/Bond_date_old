@@ -31,6 +31,7 @@ def test_isin_validation_is_available_without_streamlit():
 def test_fastapi_exposes_first_wave_of_migrated_services():
     paths = set(app.openapi()["paths"])
     assert "/api/v1/repo/check" in paths
+    assert "/api/v1/repo/upload" in paths
     assert "/api/v1/calendar" in paths
     assert "/api/v1/portfolio/report" in paths
     assert "/api/v1/market-statistics" in paths
@@ -108,3 +109,23 @@ def test_historical_index_membership_api_exposes_detail_and_summary_export():
     paths = app.openapi()["paths"]
     assert "/api/v1/index-membership/history" in paths
     assert "post" in paths["/api/v1/index-membership/history"]
+
+
+
+def test_repo_cutoff_filter_and_overnight_window(monkeypatch):
+    from datetime import date, timedelta
+    import services.repo_service as repo_service
+
+    soon = (date.today() + timedelta(days=2)).isoformat()
+    later = (date.today() + timedelta(days=10)).isoformat()
+    monkeypatch.setattr(repo_service, "fetch_isins", lambda values, show_progress=False: [
+        {"ISIN": "RU000A000001", "Наименование инструмента": "Near", "Дата погашения": soon},
+        {"ISIN": "RU000A000002", "Наименование инструмента": "Far", "Дата погашения": later},
+    ])
+    monkeypatch.setattr(repo_service, "fetch_portfolio_p_issuer_map", lambda: {})
+    report = repo_service.build_repo_report(
+        ["RU000A000001", "RU000A000002"], overnight=False, extra_days=2, only_orange=True
+    )
+    assert report["all_count"] == 2
+    assert report["count"] == 1
+    assert report["danger_count"] == 1
