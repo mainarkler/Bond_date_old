@@ -47,12 +47,15 @@ const fieldSets: Record<string, Field[]> = {
     {key:"query",label:"Компания, тикер или ISIN",placeholder:"Например, SBER или Сбербанк",required:true},
   ],
   "sell-stress": [
-    {key:"isin",label:"ISIN",placeholder:"RU000A...",required:true},
+    {key:"market_kind",label:"Тип инструмента",type:"select",defaultValue:"shares"},
+    {key:"isin",label:"ISIN (для акций)",placeholder:"RU000A..."},
     {key:"secid",label:"SECID MOEX",placeholder:"SBER",required:true},
-    {key:"volume",label:"Объём продажи",type:"number",defaultValue:"100000",required:true},
-    {key:"c_value",label:"Коэффициент C",type:"number",defaultValue:"1",required:true},
-    {key:"date_from",label:"Дата начала истории",type:"date",defaultValue:date30(),required:true},
-    {key:"q_mode",label:"Распределение Q",type:"select",defaultValue:"linear"},
+    {key:"q_max",label:"Максимальный Q (% free-float для акций)",type:"number",defaultValue:"10",required:true},
+    {key:"c_value",label:"Коэффициент C (0–1)",type:"number",defaultValue:"1",required:true},
+    {key:"date_from",label:"Дата начала истории",type:"date",defaultValue:"2024-01-01",required:true},
+    {key:"date_to",label:"Дата окончания",type:"date",defaultValue:today(),required:true},
+    {key:"q_mode",label:"Распределение Q",type:"select",defaultValue:"log"},
+    {key:"q_points",label:"Количество точек графика",type:"number",defaultValue:"100",required:true},
   ],
   "moex-turnover": [
     {key:"secid",label:"SECID MOEX",placeholder:"SBER",required:true},
@@ -61,9 +64,13 @@ const fieldSets: Record<string, Field[]> = {
     {key:"market_kind",label:"Рынок",type:"select",defaultValue:"shares"},
   ],
   "index-analytics": [
-    {key:"isins",label:"ISIN (через запятую или с новой строки)",placeholder:"RU000A..., RU000B...",required:true},
-    {key:"as_of_date",label:"Дата состава",type:"date",defaultValue:today(),required:true},
-    {key:"index_codes",label:"Индексы (через запятую)",defaultValue:"IMOEX, RTS"},
+    {key:"analysis_mode",label:"Режим анализа",type:"select",defaultValue:"matrix"},
+    {key:"index_codes",label:"Коды индексов (через запятую)",defaultValue:"IMOEX, RTSI",required:true},
+    {key:"date_from",label:"Дата начала",type:"date",defaultValue:date30(),required:true},
+    {key:"date_to",label:"Дата окончания",type:"date",defaultValue:today(),required:true},
+    {key:"requested_dates",label:"Точные даты снимков (необязательно)",placeholder:"2026-01-31, 2026-02-28"},
+    {key:"isins",label:"ISIN для точечной проверки (режим «История по ISIN»)",type:"textarea",placeholder:"RU000A..., RU000B..."},
+    {key:"as_of_date",label:"Дата проверки ISIN",type:"date",defaultValue:today()},
   ],
 };
 
@@ -135,11 +142,19 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
         ]);
         payload={analysis,signal,fundamental};
       } else if(moduleId==="sell-stress") {
-        payload=await request("/api/v1/sell-stress/share",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...values,volume:Number(values.volume),c_value:Number(values.c_value)})});
+        payload=await request("/api/v1/sell-stress/calculate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...values,q_max:Number(values.q_max),c_value:Number(values.c_value),q_points:Number(values.q_points),isin:values.isin||""})});
       } else if(moduleId==="moex-turnover") {
         payload=await request(`/api/v1/moex-turnover/${encodeURIComponent(values.secid)}?date_from=${values.date_from}&date_to=${values.date_to}&market_kind=${values.market_kind||"shares"}`);
       } else if(moduleId==="index-analytics") {
-        payload=await request("/api/v1/index-membership/history",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({isins:values.isins.split(/[\\s,;]+/).filter(Boolean),as_of_date:values.as_of_date,index_codes:values.index_codes.split(/[\\s,;]+/).filter(Boolean)})});
+        const index_codes=values.index_codes.split(/[\\s,;]+/).filter(Boolean);
+        if(values.analysis_mode==="isin-history") {
+          const isins=values.isins.split(/[\\s,;]+/).filter(Boolean);
+          if(!isins.length) throw new Error("Укажите хотя бы один ISIN.");
+          payload=await request("/api/v1/index-membership/history",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({isins,as_of_date:values.as_of_date,index_codes})});
+        } else {
+          const requested_dates=values.requested_dates.split(/[\\s,;]+/).filter(Boolean);
+          payload=await request("/api/v1/index-analytics/matrix",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({index_codes,date_from:values.date_from,date_to:values.date_to,requested_dates:requested_dates.length?requested_dates:null})});
+        }
       } else if(moduleId==="emission-documents") {
         if(!file) throw new Error("Сначала выберите PDF или DOCX.");
         const form=new FormData();form.append("file",file);
@@ -162,12 +177,12 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
     {canRun ? <form className="workspace-form" onSubmit={submit}>
       <div className="form-head"><div><b>Параметры запроса</b><span>Данные загружаются из действующих сервисов проекта.</span></div><span className="api-chip">LIVE API</span></div>
       {moduleId==="emission-documents" ? <label className="file-drop"><FileUp size={21}/><b>{file?.name ?? "Выберите PDF или DOCX"}</b><span>Максимальный размер — 30 МБ</span><input type="file" accept=".pdf,.docx,application/pdf" onChange={e=>setFile(e.target.files?.[0]??null)}/></label> :
-      <div className="form-grid">{fields.map(f=><label className={f.key==="isins"?"wide-field":""} key={f.key}><span>{f.label}</span>{f.type==="select" ? <select value={values[f.key]??""} onChange={e=>update(f.key,e.target.value)}>{(f.key==="q_mode"?[["linear","Линейное"],["log","Логарифмическое"]]:[["shares","Акции"],["bonds","Облигации"]]).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select> : f.type==="textarea" ? <textarea rows={4} value={values[f.key]??""} placeholder={f.placeholder} required={f.required} onChange={e=>update(f.key,e.target.value)}/> : <input type={f.type??"text"} value={values[f.key]??""} placeholder={f.placeholder} required={f.required} onChange={e=>update(f.key,e.target.value)}/>}</label>)}</div>}
+      <div className="form-grid">{fields.map(f=><label className={f.key==="isins"?"wide-field":""} key={f.key}><span>{f.label}</span>{moduleId==="index-analytics" && ((f.key==="isins" || f.key==="as_of_date") ? values.analysis_mode!=="isin-history" : (f.key==="date_from" || f.key==="date_to" || f.key==="requested_dates") ? values.analysis_mode==="isin-history" : false) ? null : f.type==="select" ? <select value={values[f.key]??""} onChange={e=>update(f.key,e.target.value)}>{(f.key==="q_mode"?[["linear","Линейное"],["log","Логарифмическое"]]:f.key==="analysis_mode"?[["matrix","Матрица индексов"],["isin-history","История по ISIN"]]:[["shares","Акции"],["bonds","Облигации"]]).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select> : f.type==="textarea" ? <textarea rows={4} value={values[f.key]??""} placeholder={f.placeholder} required={f.required} onChange={e=>update(f.key,e.target.value)}/> : <input type={f.type??"text"} value={values[f.key]??""} placeholder={f.placeholder} required={f.required} onChange={e=>update(f.key,e.target.value)}/>}</label>)}</div>}
       <div className="form-actions"><span>Расчёты выполняются на сервере; исходные сервисы Python сохраняются.</span><button type="submit" disabled={busy}>{busy?<LoaderCircle className="spin" size={15}/>:<Play size={14}/>} {busy?"Выполняется…":"Выполнить"}</button></div>
     </form> : <div className="empty-state"><div className="empty-icon"><RotateCcw size={22}/></div><h2>Перенос расчётного сценария</h2><p>{notReady[moduleId] ?? "Сценарий будет перенесён на новый backend с сохранением исходной логики."}</p><p>Раздел не подменяет реальные данные демонстрационными значениями.</p></div>}
     {error && <div className="error-panel"><b>Не удалось выполнить запрос</b><span>{error}</span></div>}
     {result && <section className="result-panel"><div className="result-head"><div><b>Результат</b><span>Ответ API · {new Date().toLocaleString("ru-RU")}</span></div><button onClick={()=>setResult(null)} type="button">Очистить</button></div>
-      {result.report_pdf_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.report_pdf_base64, "emission-analysis.pdf")}><Download size={15}/> Скачать PDF-отчёт</button>}{result.excel_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.excel_base64, "bond-date-report.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}><Download size={15}/> Скачать Excel</button>}{result.csv_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.csv_base64, moduleId==="portfolio" ? "portfolio_report.csv" : "market-statistics.csv", "text/csv")}><Download size={15}/> Скачать CSV</button>}
+      {result.report_pdf_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.report_pdf_base64, "emission-analysis.pdf")}><Download size={15}/> Скачать PDF-отчёт</button>}{result.excel_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.excel_base64, "bond-date-report.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}><Download size={15}/> Скачать Excel</button>}{result.csv_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.csv_base64, moduleId==="portfolio" ? "portfolio_report.csv" : moduleId==="sell-stress" ? "sell-stress.csv" : "market-statistics.csv", "text/csv")}><Download size={15}/> Скачать CSV</button>}
       {tableItems ? <><div className="result-meta">Строк: {result.count ?? tableItems.length}{result.errors?.length? ` · Ошибок: ${result.errors.length}`:""}</div><div className="table-scroll"><table><thead><tr>{columns.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{tableItems.map((row:any,i:number)=><tr key={i}>{columns.map(c=><td key={c}>{row[c]===null||row[c]===undefined?"—":String(row[c])}</td>)}</tr>)}</tbody></table></div></> : <pre className="json-result">{JSON.stringify(Object.fromEntries(Object.entries(result).filter(([k])=>k!=="report_pdf_base64")),null,2)}</pre>}
     </section>}
   </div>;
