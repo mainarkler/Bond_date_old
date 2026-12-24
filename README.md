@@ -17,6 +17,20 @@ The migration branch `migration/react-fastapi` contains the new Streamlit-free w
 
 The production branch `main` remains unchanged and continues to use the legacy Streamlit deployment until the migration acceptance checks are complete. PostgreSQL schema, data and existing connection code are not modified by this migration.
 
+## Render environment variables
+
+For remote AI analysis (company signals and full emission-document analysis), configure these in the Render service environment:
+- `OPENAI_API_KEY` — API key for the remote AI provider.
+- `OPENAI_MODEL` — optional model override (default `gpt-4o-mini`).
+- `OPENAI_BASE_URL` — optional OpenAI-compatible API base URL.
+- `NEWSAPI_KEY` and `GNEWS_KEY` — optional additional news providers.
+- `REDIS_URL` — optional shared cache; the app falls back to local in-process caching if unset.
+- `EMISSION_OCR_LANG` — optional Tesseract language list (default `rus+eng`).
+
+The web image intentionally omits the native `llama.cpp` package. If `OPENAI_API_KEY` is not set, OCR and keyword extraction remain available, but full LLM document analysis cannot run on the Render image using the legacy local GGUF model.
+
+---
+
 ## Local development
 
 Backend: `python -m pip install -r requirements-web.txt && uvicorn backend.main:app --reload --port 8000`
