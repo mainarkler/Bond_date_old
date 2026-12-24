@@ -170,6 +170,8 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
   const canRun = fields.length>0 || moduleId==="emission-documents";
   const tableItems = Array.isArray(result?.items) ? result.items : null;
   const columns = tableItems?.length ? Object.keys(tableItems[0]) : [];
+  const matrixItems = Array.isArray(result?.matrix) ? result.matrix : [];
+  const matrixColumns = matrixItems.length ? Object.keys(matrixItems[0]) : [];
 
   return <div className="content module-view">
     <div className="eyebrow">WORKSPACE / {moduleId.toUpperCase()}</div>
@@ -183,7 +185,7 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
     {error && <div className="error-panel"><b>Не удалось выполнить запрос</b><span>{error}</span></div>}
     {result && <section className="result-panel"><div className="result-head"><div><b>Результат</b><span>Ответ API · {new Date().toLocaleString("ru-RU")}</span></div><button onClick={()=>setResult(null)} type="button">Очистить</button></div>
       {result.report_pdf_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.report_pdf_base64, "emission-analysis.pdf")}><Download size={15}/> Скачать PDF-отчёт</button>}{result.excel_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.excel_base64, "bond-date-report.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}><Download size={15}/> Скачать Excel</button>}{result.csv_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.csv_base64, moduleId==="portfolio" ? "portfolio_report.csv" : moduleId==="sell-stress" ? "sell-stress.csv" : "market-statistics.csv", "text/csv")}><Download size={15}/> Скачать CSV</button>}
-      {tableItems ? <><div className="result-meta">Строк: {result.count ?? tableItems.length}{result.errors?.length? ` · Ошибок: ${result.errors.length}`:""}</div><div className="table-scroll"><table><thead><tr>{columns.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{tableItems.map((row:any,i:number)=><tr key={i}>{columns.map(c=><td key={c}>{row[c]===null||row[c]===undefined?"—":String(row[c])}</td>)}</tr>)}</tbody></table></div></> : <pre className="json-result">{JSON.stringify(Object.fromEntries(Object.entries(result).filter(([k])=>k!=="report_pdf_base64")),null,2)}</pre>}
+      {tableItems ? <><div className="result-meta">Строк: {result.count ?? tableItems.length}{result.errors?.length? ` · Ошибок: ${result.errors.length}`:""}</div><div className="table-scroll"><table><thead><tr>{columns.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{tableItems.map((row:any,i:number)=><tr key={i}>{columns.map(c=><td key={c}>{row[c]===null||row[c]===undefined?"—":String(row[c])}</td>)}</tr>)}</tbody></table></div>{matrixItems.length>0 && <><h3>Матрица весов индексов</h3><div className="table-scroll"><table><thead><tr>{matrixColumns.map(col=><th key={col}>{col}</th>)}</tr></thead><tbody>{matrixItems.map((row:any,i:number)=><tr key={i}>{matrixColumns.map(col=><td key={col}>{row[col]===null||row[col]===undefined?"—":String(row[col])}</td>)}</tr>)}</tbody></table></div></>}</> : <pre className="json-result">{JSON.stringify(Object.fromEntries(Object.entries(result).filter(([k])=>k!=="report_pdf_base64")),null,2)}</pre>}
     </section>}
   </div>;
 }
