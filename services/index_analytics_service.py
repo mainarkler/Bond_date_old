@@ -2,12 +2,29 @@
 from __future__ import annotations
 
 from datetime import datetime
-from functools import lru_cache
+from copy import deepcopy
+from functools import wraps
+from threading import RLock
+from cachetools import TTLCache, cached
 from typing import Iterable, List, Optional, Set, Tuple
 
 import pandas as pd
 
 @lru_cache(maxsize=4096)
+
+def _ttl_cache(ttl_seconds: int, maxsize: int = 128):
+    cache = TTLCache(maxsize=maxsize, ttl=ttl_seconds)
+    lock = RLock()
+    def decorate(func):
+        @cached(cache=cache, lock=lock)
+        def cached_call(*args, **kwargs):
+            return func(*args, **kwargs)
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            return deepcopy(cached_call(*args, **kwargs))
+        return wrapper
+    return decorate
+
 def ticker_to_isin_cached(ticker: str, request_get) -> Optional[str]:
     secid = str(ticker).strip().upper()
     if not secid:
@@ -116,7 +133,7 @@ def _extract_total_and_pagesize(cursor_df: pd.DataFrame, fetched_count: int) -> 
     return max(total, fetched_count), max(pagesize, 1)
 
 
-@lru_cache(maxsize=256)
+@_ttl_cache(1800, maxsize=256)
 def _fetch_index_snapshot(index_name: str, date_str: str, request_get) -> Tuple[pd.DataFrame, Optional[pd.Timestamp]]:
     url = (
         "https://iss.moex.com/iss/statistics/engines/stock/markets/index/analytics/"
