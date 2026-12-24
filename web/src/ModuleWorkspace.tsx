@@ -150,6 +150,13 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
   const [result,setResult] = useState<any>(null);
   const [error,setError] = useState("");
   const [busy,setBusy] = useState(false);
+  const [emailOpen,setEmailOpen] = useState(false);
+  const [emailService,setEmailService] = useState("Gmail");
+  const [emailTo,setEmailTo] = useState("");
+  const [emailCc,setEmailCc] = useState("");
+  const [emailSubject,setEmailSubject] = useState("");
+  const [emailBody,setEmailBody] = useState("");
+  const [emailError,setEmailError] = useState("");
 
   useEffect(()=>{setValues(initial);setFile(null);setResult(null);setError("");},[moduleId,initial]);
 
@@ -224,6 +231,10 @@ export default function ModuleWorkspace({moduleId,name,description}:Props) {
   };
 
   const canRun = fields.length>0 || moduleId==="emission-documents";
+  const emailAttachments = [
+    result?.excel_base64 ? {name:moduleId==="portfolio"?"portfolio_report.xlsx":moduleId==="calendar"?"bond_calendar.xlsx":moduleId==="moex-turnover"?"moex_turnover_dashboard.xlsx":moduleId==="index-analytics"?"index-weights.xlsx":"bond-date-report.xlsx",mime:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",base64:result.excel_base64} : null,
+    result?.report_pdf_base64 ? {name:"analysis-report.pdf",mime:"application/pdf",base64:result.report_pdf_base64} : null,
+  ].filter(Boolean) as {name:string;mime:string;base64:string}[];
   const tableItems = Array.isArray(result?.items) ? result.items : null;
   const columns = tableItems?.length ? Object.keys(tableItems[0]) : [];
   const matrixItems = Array.isArray(result?.matrix) ? result.matrix : [];
