@@ -10,8 +10,11 @@ from typing import Any
 import sitecustomize  # noqa: F401 - configure verified Requests CA bundle
 import requests
 
-MOEX_SECURITIES_URL = "https://iss.moex.com/iss/engines/futures/markets/forts/securities.xml"
-MOEX_SECURITY_URL = "https://iss.moex.com/iss/engines/futures/markets/forts/securities/{secid}.json"
+MOEX_ISS_BASE_URL = "https://iss.moex.com/iss"
+MOEX_SECURITIES_PATH = "/engines/futures/markets/forts/securities.xml"
+MOEX_SECURITY_PATH = "/engines/futures/markets/forts/securities/{secid}.json"
+MOEX_PROXY_URL = __import__("os").environ.get("MOEX_PROXY_URL", "").strip().rstrip("/")
+MOEX_PROXY_TOKEN = __import__("os").environ.get("MOEX_PROXY_TOKEN", "").strip()
 REQUEST_TIMEOUT = 20
 
 
@@ -24,11 +27,24 @@ def _money(value: Decimal) -> Decimal:
 
 
 def _get(url: str, params: dict[str, Any] | None = None) -> requests.Response:
+    headers = {"User-Agent": "BondDate-VM-API/1.0"}
+    request_url = url
+    if MOEX_PROXY_URL:
+        if url.endswith("/securities.xml"):
+            request_url = MOEX_PROXY_URL + "/forts/securities"
+        elif "/securities/" in url and url.endswith(".json"):
+            secid = url.rsplit("/securities/", 1)[1].removesuffix(".json")
+            request_url = MOEX_PROXY_URL + "/forts/securities/" + secid
+        else:
+            raise ValueError("Этот адрес MOEX не поддерживается через VM proxy")
+        if not MOEX_PROXY_TOKEN:
+            raise RuntimeError("MOEX_PROXY_TOKEN не задан в переменных окружения Render")
+        headers["Authorization"] = "Bearer " + MOEX_PROXY_TOKEN
     response = requests.get(
-        url,
+        request_url,
         params=params,
         timeout=REQUEST_TIMEOUT,
-        headers={"User-Agent": "BondDate-VM-API/1.0"},
+        headers=headers,
     )
     response.raise_for_status()
     return response
@@ -37,7 +53,7 @@ def _get(url: str, params: dict[str, Any] | None = None) -> requests.Response:
 @lru_cache(maxsize=1)
 def _forts_securities() -> tuple[tuple[str, str], ...]:
     response = _get(
-        MOEX_SECURITIES_URL,
+        f"{MOEX_ISS_BASE_URL}{MOEX_SECURITIES_PATH}",
         {
             "iss.meta": "off",
             "iss.only": "securities",
@@ -98,7 +114,7 @@ def get_vm_quote(trade_name: str, quantity: int = 1) -> dict[str, Any]:
 
     secid, shortname = _resolve_secid(trade_name)
     payload = _get(
-        MOEX_SECURITY_URL.format(secid=secid),
+        f"{MOEX_ISS_BASE_URL}{MOEX_SECURITY_PATH.format(secid=secid)}",
         {
             "iss.meta": "off",
             "iss.only": "securities,marketdata",
