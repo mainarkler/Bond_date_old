@@ -1,0 +1,174 @@
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { Download, FileUp, LoaderCircle, Play, RotateCcw } from "lucide-react";
+
+type Props = { moduleId: string; name: string; description: string };
+type Field = { key: string; label: string; type?: string; placeholder?: string; required?: boolean; defaultValue?: string };
+
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+};
+const date30 = () => {
+  const d = new Date(); d.setDate(d.getDate()-30);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+};
+const API = import.meta.env.VITE_API_BASE_URL ?? "";
+
+const fieldSets: Record<string, Field[]> = {
+  "repo": [{key:"isins",label:"ISIN (каждый с новой строки)",type:"textarea",placeholder:"RU000A...",required:true}],
+  "calendar": [{key:"isins",label:"ISIN (каждый с новой строки)",type:"textarea",placeholder:"RU000A...",required:true}],
+  "portfolio": [{key:"raw_text",label:"Позиции: ISIN | количество, каждая с новой строки",type:"textarea",placeholder:"RU000A... | 100",required:true}],
+  "market-statistics": [
+    {key:"identifier",label:"SECID или ISIN",placeholder:"SBER",required:true},
+    {key:"market_kind",label:"Тип рынка",type:"select",defaultValue:"shares"},
+    {key:"date_from",label:"Дата начала",type:"date",defaultValue:date30(),required:true},
+    {key:"date_to",label:"Дата окончания",type:"date",defaultValue:today(),required:true},
+  ],
+  "turnover-export": [
+    {key:"identifiers",label:"SECID / ISIN (по одному на строку)",type:"textarea",placeholder:"SBER, GAZP",required:true},
+    {key:"market_kind",label:"Тип рынка",type:"select",defaultValue:"shares"},
+    {key:"date_from",label:"Дата начала",type:"date",defaultValue:date30(),required:true},
+    {key:"date_to",label:"Дата окончания",type:"date",defaultValue:today(),required:true},
+  ],
+  "variation-margin": [
+    {key:"trade_name",label:"Название контракта / SECID",placeholder:"Si-3.27 или GOLD-12.26",required:true},
+    {key:"quantity",label:"Количество контрактов",type:"number",defaultValue:"1",required:true},
+  ],
+  "bonds-market-change": [
+    {key:"date_from",label:"Дата начала",type:"date",defaultValue:date30(),required:true},
+    {key:"date_to",label:"Дата окончания",type:"date",defaultValue:today(),required:true},
+  ],
+  "moex-news": [
+    {key:"date",label:"Дата публикаций (необязательно)",type:"date"},
+    {key:"isin",label:"ISIN (необязательно)",placeholder:"RU000A...",},
+    {key:"days",label:"Период для новостей эмитента, дней",type:"number",defaultValue:"7"},
+  ],
+  "company-analysis": [
+    {key:"query",label:"Компания, тикер или ISIN",placeholder:"Например, SBER или Сбербанк",required:true},
+  ],
+  "sell-stress": [
+    {key:"isin",label:"ISIN",placeholder:"RU000A...",required:true},
+    {key:"secid",label:"SECID MOEX",placeholder:"SBER",required:true},
+    {key:"volume",label:"Объём продажи",type:"number",defaultValue:"100000",required:true},
+    {key:"c_value",label:"Коэффициент C",type:"number",defaultValue:"1",required:true},
+    {key:"date_from",label:"Дата начала истории",type:"date",defaultValue:date30(),required:true},
+    {key:"q_mode",label:"Распределение Q",type:"select",defaultValue:"linear"},
+  ],
+  "moex-turnover": [
+    {key:"secid",label:"SECID MOEX",placeholder:"SBER",required:true},
+    {key:"date_from",label:"Дата начала",type:"date",defaultValue:date30(),required:true},
+    {key:"date_to",label:"Дата окончания",type:"date",defaultValue:today(),required:true},
+    {key:"market_kind",label:"Рынок",type:"select",defaultValue:"shares"},
+  ],
+  "index-analytics": [
+    {key:"isins",label:"ISIN (через запятую или с новой строки)",placeholder:"RU000A..., RU000B...",required:true},
+    {key:"as_of_date",label:"Дата состава",type:"date",defaultValue:today(),required:true},
+    {key:"index_codes",label:"Индексы (через запятую)",defaultValue:"IMOEX, RTS"},
+  ],
+};
+
+const notReady: Record<string,string> = {
+  repo:"Нужно вынести из app.py проверку ISIN, сопоставление SECID, даты оферт/погашения и расчёт параметров РЕПО.",
+  calendar:"Нужно перенести загрузку портфеля, расписания купонов/погашений и экспорт календаря.",
+  portfolio:"Нужно перенести сбор рыночных данных, валютную переоценку, duration, отчёт и многостраничный Excel.",
+  "turnover-export":"Нужно перенести пакетную выгрузку оборотов акций/облигаций, фильтры NDM и Excel/email-отчёты.",
+  "market-statistics":"Нужно перенести историю дневного оборота и количества сделок, графики и выгрузки XLSX/CSV.",
+};
+
+function downloadPdf(base64: string, filename: string, mime = "application/pdf") {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i=0;i<binary.length;i++) bytes[i] = binary.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([bytes], {type:mime}));
+  const link = document.createElement("a");
+  link.href = url; link.download = filename; link.click();
+  URL.revokeObjectURL(url);
+}
+
+export default function ModuleWorkspace({moduleId,name,description}:Props) {
+  const fields = fieldSets[moduleId] ?? [];
+  const initial = useMemo(() => Object.fromEntries(fields.map(f=>[f.key,f.defaultValue ?? ""])), [moduleId]);
+  const [values,setValues] = useState<Record<string,string>>(initial);
+  const [file,setFile] = useState<File|null>(null);
+  const [result,setResult] = useState<any>(null);
+  const [error,setError] = useState("");
+  const [busy,setBusy] = useState(false);
+
+  useEffect(()=>{setValues(initial);setFile(null);setResult(null);setError("");},[moduleId,initial]);
+
+  const update = (key:string,value:string) => setValues(old=>({...old,[key]:value}));
+  const request = async (url:string, init?:RequestInit) => {
+    const response = await fetch(`${API}${url}`,init);
+    const payload = await response.json().catch(()=>({detail:"Сервер вернул некорректный ответ."}));
+    if(!response.ok) throw new Error(payload.detail || `HTTP ${response.status}`);
+    return payload;
+  };
+
+  const submit = async (event:FormEvent) => {
+    event.preventDefault(); setBusy(true);setError("");setResult(null);
+    try {
+      let payload:any;
+      if(moduleId==="repo" || moduleId==="calendar") {
+        const isins=values.isins.split(/[\\s,;]+/).filter(Boolean);
+        payload=await request(moduleId==="repo"?"/api/v1/repo/check":"/api/v1/calendar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({isins})});
+      } else if(moduleId==="portfolio") {
+        payload=await request("/api/v1/portfolio/report",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({raw_text:values.raw_text})});
+      } else if(moduleId==="market-statistics") {
+        const qs="?identifier="+encodeURIComponent(values.identifier)+"&market_kind="+values.market_kind+"&date_from="+values.date_from+"&date_to="+values.date_to;
+        payload=await request("/api/v1/market-statistics"+qs);
+      } else if(moduleId==="turnover-export") {
+        const identifiers=values.identifiers.split(/[\\s,;]+/).filter(Boolean);
+        payload=await request("/api/v1/turnover-export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({identifiers,market_kind:values.market_kind,date_from:values.date_from,date_to:values.date_to})});
+      } else if(moduleId==="variation-margin") {
+        payload=await request(`/api/v1/vm?trade_name=${encodeURIComponent(values.trade_name)}&quantity=${encodeURIComponent(values.quantity)}`);
+      } else if(moduleId==="bonds-market-change") {
+        payload=await request(`/api/v1/bonds-market-change?date_from=${values.date_from}&date_to=${values.date_to}`);
+      } else if(moduleId==="moex-news") {
+        if(values.isin.trim()) payload=await request(`/api/v1/news/isin/${encodeURIComponent(values.isin.trim())}?days=${values.days||7}`);
+        else payload=await request(`/api/v1/news${values.date?`?date=${values.date}`:""}`);
+      } else if(moduleId==="company-analysis") {
+        const body=JSON.stringify({query:values.query});
+        const [analysis,signal,fundamental]=await Promise.all([
+          request("/api/v1/company-analysis",{method:"POST",headers:{"Content-Type":"application/json"},body}),
+          request("/api/v1/company-analysis/signal",{method:"POST",headers:{"Content-Type":"application/json"},body}),
+          request("/api/v1/company-analysis/fundamental",{method:"POST",headers:{"Content-Type":"application/json"},body}),
+        ]);
+        payload={analysis,signal,fundamental};
+      } else if(moduleId==="sell-stress") {
+        payload=await request("/api/v1/sell-stress/share",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...values,volume:Number(values.volume),c_value:Number(values.c_value)})});
+      } else if(moduleId==="moex-turnover") {
+        payload=await request(`/api/v1/moex-turnover/${encodeURIComponent(values.secid)}?date_from=${values.date_from}&date_to=${values.date_to}&market_kind=${values.market_kind||"shares"}`);
+      } else if(moduleId==="index-analytics") {
+        payload=await request("/api/v1/index-membership/history",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({isins:values.isins.split(/[\\s,;]+/).filter(Boolean),as_of_date:values.as_of_date,index_codes:values.index_codes.split(/[\\s,;]+/).filter(Boolean)})});
+      } else if(moduleId==="emission-documents") {
+        if(!file) throw new Error("Сначала выберите PDF или DOCX.");
+        const form=new FormData();form.append("file",file);
+        payload=await request("/api/v1/emission-documents/analyze",{method:"POST",body:form});
+      } else {
+        throw new Error("Для этого раздела API ещё не подключён.");
+      }
+      setResult(payload);
+    } catch(e) {setError(e instanceof Error?e.message:"Неизвестная ошибка.");}
+    finally {setBusy(false);}
+  };
+
+  const canRun = fields.length>0 || moduleId==="emission-documents";
+  const tableItems = Array.isArray(result?.items) ? result.items : null;
+  const columns = tableItems?.length ? Object.keys(tableItems[0]) : [];
+
+  return <div className="content module-view">
+    <div className="eyebrow">WORKSPACE / {moduleId.toUpperCase()}</div>
+    <h1>{name}</h1><p className="module-description">{description}</p>
+    {canRun ? <form className="workspace-form" onSubmit={submit}>
+      <div className="form-head"><div><b>Параметры запроса</b><span>Данные загружаются из действующих сервисов проекта.</span></div><span className="api-chip">LIVE API</span></div>
+      {moduleId==="emission-documents" ? <label className="file-drop"><FileUp size={21}/><b>{file?.name ?? "Выберите PDF или DOCX"}</b><span>Максимальный размер — 30 МБ</span><input type="file" accept=".pdf,.docx,application/pdf" onChange={e=>setFile(e.target.files?.[0]??null)}/></label> :
+      <div className="form-grid">{fields.map(f=><label className={f.key==="isins"?"wide-field":""} key={f.key}><span>{f.label}</span>{f.type==="select" ? <select value={values[f.key]??""} onChange={e=>update(f.key,e.target.value)}>{(f.key==="q_mode"?[["linear","Линейное"],["log","Логарифмическое"]]:[["shares","Акции"],["bonds","Облигации"]]).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select> : f.type==="textarea" ? <textarea rows={4} value={values[f.key]??""} placeholder={f.placeholder} required={f.required} onChange={e=>update(f.key,e.target.value)}/> : <input type={f.type??"text"} value={values[f.key]??""} placeholder={f.placeholder} required={f.required} onChange={e=>update(f.key,e.target.value)}/>}</label>)}</div>}
+      <div className="form-actions"><span>Расчёты выполняются на сервере; исходные сервисы Python сохраняются.</span><button type="submit" disabled={busy}>{busy?<LoaderCircle className="spin" size={15}/>:<Play size={14}/>} {busy?"Выполняется…":"Выполнить"}</button></div>
+    </form> : <div className="empty-state"><div className="empty-icon"><RotateCcw size={22}/></div><h2>Перенос расчётного сценария</h2><p>{notReady[moduleId] ?? "Сценарий будет перенесён на новый backend с сохранением исходной логики."}</p><p>Раздел не подменяет реальные данные демонстрационными значениями.</p></div>}
+    {error && <div className="error-panel"><b>Не удалось выполнить запрос</b><span>{error}</span></div>}
+    {result && <section className="result-panel"><div className="result-head"><div><b>Результат</b><span>Ответ API · {new Date().toLocaleString("ru-RU")}</span></div><button onClick={()=>setResult(null)} type="button">Очистить</button></div>
+      {result.report_pdf_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.report_pdf_base64, "emission-analysis.pdf")}><Download size={15}/> Скачать PDF-отчёт</button>}{result.excel_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.excel_base64, "bond-date-report.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}><Download size={15}/> Скачать Excel</button>}{result.csv_base64 && <button className="download-report" type="button" onClick={()=>downloadPdf(result.csv_base64, "market-statistics.csv", "text/csv")}><Download size={15}/> Скачать CSV</button>}
+      {tableItems ? <><div className="result-meta">Строк: {result.count ?? tableItems.length}{result.errors?.length? ` · Ошибок: ${result.errors.length}`:""}</div><div className="table-scroll"><table><thead><tr>{columns.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{tableItems.map((row:any,i:number)=><tr key={i}>{columns.map(c=><td key={c}>{row[c]===null||row[c]===undefined?"—":String(row[c])}</td>)}</tr>)}</tbody></table></div></> : <pre className="json-result">{JSON.stringify(Object.fromEntries(Object.entries(result).filter(([k])=>k!=="report_pdf_base64")),null,2)}</pre>}
+    </section>}
+  </div>;
+}

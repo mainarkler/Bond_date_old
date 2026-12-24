@@ -26,3 +26,5 @@ tiktoken
 reportlab
 huggingface_hub>=0.30.0
 psutil>=6.0.0
+
+python-multipart>=0.0.20
