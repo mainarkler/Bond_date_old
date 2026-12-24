@@ -14,29 +14,29 @@ Target: replace every Streamlit screen with a React + TypeScript web UI and a Fa
 
 | Existing section | Existing implementation | Migration status |
 |---|---|---|
-| РЕПО-претрейд | `app.py`: ISIN validation, security lookup, bond data and schedule | ISIN batch check endpoint plus XLSX/CSV export; exact legacy UI parity still needs regression checks |
+| РЕПО-претрейд | `app.py`: ISIN validation, security lookup, bond data, issuer mapping, overnight / extra-day cutoff | CSV/XLS/XLSX upload, manual ISIN input, issuer mapping, overnight / extra-day settings, cutoff-only filter and XLSX/CSV exports |
 | Bonds Market Change | `services/bonds_market_change.py` | FastAPI endpoint with legacy display columns and XLSX/CSV exports |
 | Календарь выплат | `app.py`: `get_bond_schedule`, portfolio input and calendar report | Future coupon / put / call / maturity cash-flow matrix with XLSX/CSV exports |
-| Портфель по ISIN | `app.py`: portfolio resolution, FX conversion, duration and Excel report | Core calculation and Excel/CSV API exports added; email draft still pending |
-| Вариационная маржа | `services/vm_api_service.py` | FastAPI quote endpoint added |
+| Портфель по ISIN | `app.py`: portfolio resolution, FX conversion, duration, issuer/currency/type composition and Excel report | Calculation, details, composition tables, XLSX/CSV exports and reusable email draft / EML composer |
+| Вариационная маржа | `services/vm_api_service.py`, VM / gold / XAUUSD helpers from `app.py` | MOEX VM, USD/RUB, gold VaR, XAUUSD news, daily/intraday charts, PDF/XLSX/CSV report and email draft attachment |
 | Sell Stress | `sell_stress.py`, `sell_stress_ui/service.py`, `sell_stress_ui/data.py`, `sell_stress_ui/reporting.py` | Share and bond batch APIs; per-security Q; all-index share universe; free-float prefetch; ΔP/meta exports and share HTML report |
 | Состав индексов | `sell_stress_ui/data.py`, `index_analytics.py` | Historical ISIN lookup plus full historical weight matrix by date range / explicit snapshots, with XLSX export |
 | MOEX turnover | `services/moex_turnover.py` | Multi-instrument portfolio dashboard, REGULAR/SPEQ/NDM split, index grouping, daily totals and multi-sheet Excel dashboard |
 | Выгрузка оборотов | `app.py`: turnover components and report/export UI | Multi-instrument API, REGULAR/SPEQ/NDM filters, ADTV/MDTV calculations, Excel and CSV exports; UI now exposes separate liquidity-statistics CSV |
-| Статистика рынка | `app.py`: market history, charts and XLSX/CSV | Per-instrument history, liquidity statistics, XLSX/CSV exports; frontend chart parity pending |
+| Статистика рынка | `app.py`: market history, charts and XLSX/CSV | Per-instrument history, daily turnover / trades charts, metrics, XLSX/CSV exports |
 | Новости MOEX | `services/news_service.py` | Latest/date/ISIN endpoints added |
 | AI-анализ компании | `services/keyword_news_block.py`, `services/company_news_analysis.py`, `signal_service.py`, `fundamental_engine.py` | Original keyword news pool, depth window, multi-variant summary, signal and fundamental endpoints |
-| Эмиссионные документы | `services/emission_documents.py` | PDF/DOCX upload, OCR, analysis and PDF report endpoint added |
+| Эмиссионные документы | `services/emission_documents.py` | PDF/DOCX upload, OCR, keyword extraction, AI analysis and PDF report endpoint; the UI exposes the single-run workflow |
 | Отдельная панель эмитентов | `api/streamlit_app.py`: PostgreSQL market view | Out of scope per earlier instruction; existing PostgreSQL panel/code remains untouched |
 
 ## Recent migration work (2026-12-24)
 
-- Extracted the bond, portfolio, historical-index, and Sell Stress calculation paths into Streamlit-independent services.\n- Added batch Sell Stress for shares and bonds, per-instrument Q, all-index share runs, free-float prefetch, metadata exports and HTML report output.\n- Added coupon calendar cash-flow matrix, multi-instrument MOEX turnover dashboard, optional ADTV/MDTV calculations, and additional CSV/XLSX exports.\n- Added the original keyword-based Russian news aggregation workflow with configurable depth and summary variants.\n- Added `requirements-web.txt`, which excludes Streamlit, and a production `Dockerfile.web` that builds React and serves it from FastAPI.\n- Updated the migration branch Render Blueprint to use the React + FastAPI container. The default `main` branch and its legacy deployment configuration remain unchanged.\n\n## Current branch foundation
+- Extracted the bond, portfolio, historical-index, and Sell Stress calculation paths into Streamlit-independent services.\n- Added batch Sell Stress for shares and bonds, per-instrument Q, all-index share runs, free-float prefetch, metadata exports and HTML report output.\n- Added coupon calendar cash-flow matrix, multi-instrument MOEX turnover dashboard, optional ADTV/MDTV calculations, and additional CSV/XLSX exports.\n- Added the original keyword-based Russian news aggregation workflow with configurable depth and summary variants.\n- Restored the REPO upload / duration / cutoff workflow and the full VM report path, including gold VaR, XAUUSD news, charts and PDF/XLSX/CSV output.\n- Added a reusable email draft composer with EML attachments for generated reports.\n- Added `requirements-web.txt`, which excludes Streamlit, and a production `Dockerfile.web` that builds React and serves it from FastAPI.\n- Updated the migration branch Render Blueprint to use the React + FastAPI container. The default `main` branch and its legacy deployment configuration remain unchanged.\n\n## Current branch foundation
 
 - `web/`: React 18, TypeScript, Vite, responsive dark financial workspace.
 - `backend/main.py`: FastAPI application and API catalogue.
 - `backend/routes.py`: API adapters around the extracted Python analytics services.\n- `requirements-web.txt` and `Dockerfile.web`: production runtime without Streamlit.
-- `tests/test_web_api.py`: basic health and module-catalogue checks.
+- `tests/test_web_api.py`: health, API catalogue, route contracts, REPO cutoff behavior and VM PDF/VaR smoke checks.
 
 ## Local development
 
