@@ -60,6 +60,8 @@ class TurnoverExportRequest(BaseModel):
     market_kind: Literal['shares', 'bonds'] = 'shares'
     date_from: date
     date_to: date
+    include_ndm: bool = True
+    include_liquidity_stats: bool = False
 
 
 class IndexHistoryRequest(BaseModel):
